@@ -1,6 +1,6 @@
 {
   "name": "ai-trace",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Android startup measurements, Perfetto investigation and offline Chinese HTML reports.",
   "author": {
     "name": "SireAI"

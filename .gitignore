@@ -6,3 +6,5 @@ __pycache__/
 *.py[cod]
 .DS_Store
 perfetto_analysis_report.md
+node_modules/
+*.tgz

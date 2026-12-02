@@ -16,10 +16,12 @@ def build(output=None):
     version=(ROOT/'VERSION').read_text().strip()
     plugin=json.loads((ROOT/'.codex-plugin/plugin.json').read_text())
     if plugin['version']!=version:raise ValueError('Plugin and VERSION disagree')
+    if json.loads((ROOT/'package.json').read_text())['version']!=version:raise ValueError('npm and VERSION disagree')
     output=Path(output) if output else ROOT/'dist'/('ai-trace-'+version+'.zip')
     output.parent.mkdir(parents=True,exist_ok=True)
     allowed=['VERSION','README.md','LICENSE','THIRD_PARTY_NOTICES','upstream-lock.json','install.py','analyze_startup.py','perfetto_ring.py','perfetto-ring.sh','app-performance.pbtxt','.codex-plugin/plugin.json','.agents/plugins/marketplace.json']
-    for base in ['skills','scripts','tests']:
+    allowed.append('package.json')
+    for base in ['skills','scripts','tests','bin','src','test']:
         for f in sorted((ROOT/base).rglob('*')):
             if f.is_file() and '__pycache__' not in f.parts and f.suffix!='.pyc':allowed.append(f.relative_to(ROOT).as_posix())
     with zipfile.ZipFile(str(output),'w',zipfile.ZIP_DEFLATED) as z:
@@ -28,7 +30,7 @@ def build(output=None):
             if source.is_symlink():raise ValueError('Symlink in release: '+name)
             info=zipfile.ZipInfo('ai-trace-'+version+'/'+name, (2026,1,1,0,0,0))
             info.compress_type=zipfile.ZIP_DEFLATED
-            info.external_attr=(0o100755 if name.endswith('bin/trace_processor') else 0o100644)<<16
+            info.external_attr=(0o100755 if name.endswith('bin/trace_processor') or name=='bin/ai-trace.js' else 0o100644)<<16
             z.writestr(info,source.read_bytes())
     output.with_suffix('.zip.sha256').write_text(hashlib.sha256(output.read_bytes()).hexdigest()+'  '+output.name+'\n')
     return output

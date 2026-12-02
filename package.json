@@ -1,0 +1,24 @@
+{
+  "name": "@sireai/ai-trace",
+  "version": "0.1.1",
+  "description": "Install Perfetto and Android startup analysis skills for Codex.",
+  "type": "module",
+  "bin": { "ai-trace": "bin/ai-trace.js" },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/SireAI/ai-trace.git" },
+  "homepage": "https://github.com/SireAI/ai-trace#readme",
+  "bugs": { "url": "https://github.com/SireAI/ai-trace/issues" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "files": [
+    "bin/", "src/", "skills/**/SKILL.md", "skills/**/*.md", "skills/**/*.py",
+    "skills/**/*.sql", "skills/**/*.pftxt", "skills/**/*.yaml", "skills/perfetto/LICENSE",
+    "skills/perfetto/bin/trace_processor", "VERSION", "upstream-lock.json",
+    "THIRD_PARTY_NOTICES", "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "prepack": "npm test"
+  },
+  "keywords": ["codex", "skills", "perfetto", "android", "startup", "performance"]
+}

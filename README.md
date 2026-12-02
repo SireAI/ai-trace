@@ -4,6 +4,33 @@ Android Perfetto 启动分析 skills，包含 Google 官方 Perfetto v59.1 skill
 
 ## 安装到 Codex
 
+推荐使用 npm，一条命令安装两份 skill，无需克隆仓库：
+
+> 发布状态：npm 安装器已完成验证；registry 发布尚待维护者恢复 npm 登录。下面的包名命令将在发布后生效。当前可使用 GitHub Release 中的 `.tgz` 安装：
+>
+> `npx --yes --package=https://github.com/SireAI/ai-trace/releases/download/v0.1.1/sireai-ai-trace-0.1.1.tgz ai-trace install`
+
+```bash
+npx @sireai/ai-trace@latest install
+npx @sireai/ai-trace@latest check
+```
+
+安装需要 Node.js 18+；trace 分析需要 Python 3.7+。默认不下载原生 Trace Processor；首次分析会由官方 wrapper 下载。npm 安装本身不执行自动安装钩子，只有显式执行 `install` 才会写入 Codex skill 目录。
+
+```bash
+npx @sireai/ai-trace@latest update        # 用最新 npm 包更新受管理的 skills
+npx @sireai/ai-trace@latest uninstall     # 只移除受管理且未修改的 skills
+npx @sireai/ai-trace@latest check --runtime # 可选：验证分析运行时，可能联网下载
+# 固定版本
+npx @sireai/ai-trace@0.1.1 install
+# 自定义目录
+npx @sireai/ai-trace@latest install --dest /path/to/skills
+```
+
+也可 `npm install -g @sireai/ai-trace`，然后使用 `ai-trace install`。`update` 使用当前 CLI 随包内容；全局安装后应先运行 `npm install -g @sireai/ai-trace@latest` 更新 CLI。Node/Python 安装器共用安装标记，可以交替使用；已有外部 Perfetto 会保留，外部同名启动 skill 或本地修改会阻止覆盖。普通 `check` 验证安装完整性，`check --runtime` 才验证 Trace Processor；可用 `AI_TRACE_PYTHON` 指定 Python 可执行文件。
+
+### 从源码或发布包安装
+
 需要 Python 3.7+。解压发布包或克隆仓库后执行：
 
 ```bash
@@ -32,7 +59,7 @@ GitHub 仓库：[SireAI/ai-trace](https://github.com/SireAI/ai-trace)。参考�
 从 GitHub 安装固定版本：
 
 ```bash
-git clone --branch v0.1.0 https://github.com/SireAI/ai-trace.git
+git clone --branch v0.1.1 https://github.com/SireAI/ai-trace.git
 cd ai-trace
 python3 install.py
 python3 install.py --check
@@ -40,14 +67,14 @@ python3 install.py --check
 
 也可直接对 Codex 说：
 
-> 使用 skill-installer，从 SireAI/ai-trace 安装 skills/perfetto 和 skills/android-startup，指定 ref v0.1.0。若同名 skill 已存在，保留并报告。
+> 使用 skill-installer，从 SireAI/ai-trace 安装 skills/perfetto 和 skills/android-startup，指定 ref v0.1.1。若同名 skill 已存在，保留并报告。
 
 官方安装器不会执行本项目 install.py，目录已存在时会拒绝覆盖；本项目安装器只更新由其管理的安装。建议固定 release tag；使用 main 会获取开发中的内容。
 
 仓库提供 `.codex-plugin/plugin.json` 和 `.agents/plugins/marketplace.json`，结构参考 Google 官方 Perfetto 插件。支持 Plugin 的 Codex 版本可添加 marketplace，再从插件列表安装 AI Trace：
 
 ```bash
-codex plugin marketplace add SireAI/ai-trace --ref v0.1.0
+codex plugin marketplace add SireAI/ai-trace --ref v0.1.1
 ```
 
 标准 skills 目录是核心交付格式，Python 安装器不依赖 Plugin 支持。避免同时通过两种方式安装同一套 skills。Plugin 元数据已做结构检查，桌面端实际安装须在发布后验证。
@@ -58,11 +85,26 @@ codex plugin marketplace add SireAI/ai-trace --ref v0.1.0
 python3 -m unittest discover -s tests
 python3 -m unittest discover -s skills/android-startup/scripts/tests
 python3 scripts/build_release.py
+npm test
+npm pack --dry-run
 ```
 
-输出 `dist/ai-trace-0.1.0.zip` 和 SHA-256 文件。发布包按白名单收集源码、skills、许可和元数据，不包含 snapshots、analysis、trace 或本机缓存。包内安装器可独立运行。版本来自 VERSION，须与 Plugin 版本一致。
+输出 `dist/ai-trace-0.1.1.zip` 和 SHA-256 文件。发布包按白名单收集源码、skills、许可和元数据，不包含 snapshots、analysis、trace 或本机缓存。包内安装器可独立运行。版本来自 VERSION，须与 Plugin 版本一致。
 
 Google 官方 skill 来自 v59.1 release，原始文件保持不变，额外附上 Apache-2.0 LICENSE；版本、上游链接、归档与文件校验值见 upstream-lock.json。项目自有代码为 MIT；第三方声明见 THIRD_PARTY_NOTICES。
+
+### 发布 npm
+
+`package.json`、`VERSION`、Plugin 版本应保持一致。npm 包使用文件白名单，仅包含 CLI、skills、校验清单与许可；不含 trace、分析报告、缓存或 Node 依赖。打包前自动运行 Node 安装器测试（开发验证需要 Python 3.7+）。
+
+```bash
+npm test
+npm pack --pack-destination dist
+npm login --registry=https://registry.npmjs.org/
+npm publish dist/sireai-ai-trace-0.1.1.tgz --access public --registry=https://registry.npmjs.org/
+```
+
+发布账号须拥有 `@sireai` scope 的发布权限；如 npm 要求双因素认证，在本地交互完成。发布成功后再移除上方“发布状态”说明。
 
 ## Android 应用性能环形录制
 
