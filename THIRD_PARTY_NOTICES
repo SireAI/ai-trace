@@ -1,0 +1,10 @@
+Google Perfetto skill
+Source: https://github.com/google/perfetto/releases/tag/v59.1
+Bundled: official perfetto-ai-skill.zip, unchanged except added LICENSE file.
+License: Apache License 2.0; see skills/perfetto/LICENSE.
+Exact release archive SHA-256 and bundled file hashes: upstream-lock.json.
+
+The official wrapper contains Android Open Source Project copyright notices
+and platform-specific Trace Processor v59.1 download URLs and checksums.
+Native binaries are not included; the wrapper downloads them on first use.
+AI Trace is an independent project and is not endorsed by Google.

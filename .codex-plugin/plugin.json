@@ -1,0 +1,16 @@
+{
+  "name": "ai-trace",
+  "version": "0.1.0",
+  "description": "Android startup measurements, Perfetto investigation and offline Chinese HTML reports.",
+  "author": {
+    "name": "SireAI"
+  },
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "AI Trace",
+    "shortDescription": "Investigate Android startup performance with Perfetto.",
+    "developerName": "SireAI",
+    "category": "development"
+  }
+}

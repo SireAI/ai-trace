@@ -1,0 +1,20 @@
+{
+  "name": "sireai-trace",
+  "interface": {
+    "displayName": "SireAI Trace"
+  },
+  "plugins": [
+    {
+      "name": "ai-trace",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "development"
+    }
+  ]
+}

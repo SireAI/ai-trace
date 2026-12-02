@@ -1,0 +1,8 @@
+analysis/
+snapshots/
+output/
+dist/
+__pycache__/
+*.py[cod]
+.DS_Store
+perfetto_analysis_report.md

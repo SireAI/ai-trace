@@ -1,0 +1,185 @@
+# AI Trace
+
+Android Perfetto 启动分析 skills，包含 Google 官方 Perfetto v59.1 skill、首帧/fulldrawn 测量工具、Agent 原因调查流程和离线中文 HTML 报告。
+
+## 安装到 Codex
+
+需要 Python 3.7+。解压发布包或克隆仓库后执行：
+
+```bash
+python3 install.py
+python3 install.py --check
+# 可选：验证 Trace Processor；首次运行可能联网下载官方二进制。
+python3 install.py --check --runtime
+```
+
+默认安装到 `$CODEX_HOME/skills`（未设置时为 `~/.codex/skills`）。也可用 `--dest /path/to/skills` 指定目录。
+安装器同时部署 `perfetto`、`android-startup`；保留已有外部 Perfetto，不保证其版本兼容，建议运行 runtime 检查。不会修改 Codex 的权限、模型或全局配置。安装后下一轮对话使用：
+
+> 使用 $android-startup 分析 /绝对路径/example.pftrace，目标包名 com.example.app，调查主线程非 Running 的 Top 3 因素，输出 JSON 和中文 HTML。
+
+```bash
+python3 install.py --update       # 更新本安装器管理且未被修改的 skills
+python3 install.py --uninstall    # 仅移除本安装器管理且未被修改的 skills
+```
+
+不覆盖用户修改或其他来源的同名启动 skill。默认安装不下载原生 Trace Processor；首次查询由官方 wrapper 下载并校验，完全离线环境需预置其缓存。
+
+## GitHub / Codex 分发
+
+GitHub 仓库：[SireAI/ai-trace](https://github.com/SireAI/ai-trace)。参考同组织 [PerfSight](https://github.com/SireAI/perfsight) 的版本化发布及包内容清单。
+
+从 GitHub 安装固定版本：
+
+```bash
+git clone --branch v0.1.0 https://github.com/SireAI/ai-trace.git
+cd ai-trace
+python3 install.py
+python3 install.py --check
+```
+
+也可直接对 Codex 说：
+
+> 使用 skill-installer，从 SireAI/ai-trace 安装 skills/perfetto 和 skills/android-startup，指定 ref v0.1.0。若同名 skill 已存在，保留并报告。
+
+官方安装器不会执行本项目 install.py，目录已存在时会拒绝覆盖；本项目安装器只更新由其管理的安装。建议固定 release tag；使用 main 会获取开发中的内容。
+
+仓库提供 `.codex-plugin/plugin.json` 和 `.agents/plugins/marketplace.json`，结构参考 Google 官方 Perfetto 插件。支持 Plugin 的 Codex 版本可添加 marketplace，再从插件列表安装 AI Trace：
+
+```bash
+codex plugin marketplace add SireAI/ai-trace --ref v0.1.0
+```
+
+标准 skills 目录是核心交付格式，Python 安装器不依赖 Plugin 支持。避免同时通过两种方式安装同一套 skills。Plugin 元数据已做结构检查，桌面端实际安装须在发布后验证。
+
+## 构建与验证
+
+```bash
+python3 -m unittest discover -s tests
+python3 -m unittest discover -s skills/android-startup/scripts/tests
+python3 scripts/build_release.py
+```
+
+输出 `dist/ai-trace-0.1.0.zip` 和 SHA-256 文件。发布包按白名单收集源码、skills、许可和元数据，不包含 snapshots、analysis、trace 或本机缓存。包内安装器可独立运行。版本来自 VERSION，须与 Plugin 版本一致。
+
+Google 官方 skill 来自 v59.1 release，原始文件保持不变，额外附上 Apache-2.0 LICENSE；版本、上游链接、归档与文件校验值见 upstream-lock.json。项目自有代码为 MIT；第三方声明见 THIRD_PARTY_NOTICES。
+
+## Android 应用性能环形录制
+
+```bash
+# 先停止旧版本录制（使用旧会话启动时输出的 PID），再启动新配置。
+python3 perfetto_ring.py start com.example.app
+python3 perfetto_ring.py snapshot ./snapshots
+
+# 查看实际生成的配置，不连接设备。
+python3 perfetto_ring.py config com.example.app > /tmp/app-performance.pbtxt
+
+# 可选：额外采集单个业务 Logcat tag，INFO 及以上。
+python3 perfetto_ring.py start com.example.app --log-tag AppPerf
+```
+
+需要 Python 3.7+ 和 adb，无第三方 Python 依赖。支持 macOS/Linux/Windows；Windows 可用 `python` 替代 `python3`。
+
+多设备使用 `python3 perfetto_ring.py --serial <序列号> start com.example.app`，snapshot/stop 同样选择设备；也支持 `ANDROID_SERIAL`。不要同时启动多个相同名称的会话。
+后台录制无时间上限、无周期落盘；设备重启后需重新启动。停止用
+`python3 perfetto_ring.py stop <启动输出的PID>`。停止后若要取主输出文件，应等待它完成写入并关闭；
+通常直接使用已成功完成的 snapshot 命令取得独立快照更方便。
+
+## 默认取舍
+
+| 目标 | 采集 | 限制 |
+| --- | --- | --- |
+| 冷启动 | am、进程线程生命周期、调度、应用 Trace 埋点 | 先启动 trace 再启动应用，启动完成后尽快 snapshot；不会自动 force-stop 或清缓存 |
+| 帧率/卡顿 | FrameTimeline、gfx/view、调度 | FrameTimeline 需要 Android 12+ 和平台支持；按目标应用/Surface 分析，不能将所有 Surface 帧数混加 |
+| CPU | sched_switch/sched_waking、频率和 idle | 能看运行时间和调度等待，没有函数调用栈；调度事件是全系统的 |
+| 电量/功耗趋势 | 电量、电荷、电流、电压，每 5 秒 | 设备支持决定可用性；整机数据，不能直接归因到单应用；默认不采 power rails |
+| 内存 | 每 5 秒进程 RSS/Swap 等与系统可用内存 | 全系统进程轮询；不是 PSS/堆分配分析，会遗漏短暂峰值 |
+| 业务统计 | 指定包名的 Android Trace section/async section/counter | 应用需要已有埋点，并满足系统对 atrace 的权限/构建要求；配置不能自动把普通日志变成耗时切片 |
+
+当前 lean-v2 配置总服务缓冲 64 MiB：调度/atrace 56 MiB，FrameTimeline 4 MiB，进程/系统/电量/可选日志 4 MiB。
+还有内核缓冲与共享内存等额外占用。各缓冲独立覆盖，能回看的时间不完全一致；
+增量状态每 5 秒清理使后续包重新携带状态，不能恢复已被覆盖的历史，也不保证所有数据源都会重发历史元数据。
+
+保留 am/gfx/view 支撑启动和 UI 渲染，常驻移除 wm/dalvik；需要窗口或 GC 细节时再做短时专项录制。
+减少 dalvik 不保证过滤 Dart 编译、代码缓存等应用自定义事件；这类高频事件需要应用/Flutter 侧控制。
+`atrace_apps` 只选择应用埋点，不会把框架 atrace、ftrace、FrameTimeline 或进程轮询限制到该包。
+不默认启用全量 logcat、Binder 事务、syscall、堆分配、堆转储、CPU 调用栈采样、rss_stat 或持续文件压缩。
+需要 Binder/磁盘 I/O/函数热点等细节时另做短时专项录制。
+
+## 业务统计
+
+推荐低频、固定名称的 `android.os.Trace.beginSection/endSection`、
+`beginAsyncSection/endAsyncSection` 与 `setCounter`，例如 `biz:home_load`、`biz:cache_hit`。
+同步 section 必须在同线程闭合；跨线程用 async。不要在名称里拼接每次请求的唯一 ID，避免基数和开销增长。
+
+可选 `LOG_TAG` 仅选 main buffer 的单个 tag、INFO 及以上；过滤的是 tag，不是包名。
+官方文档注明 android.log 仅支持 userdebug，量产 user ROM 不保证可用。
+Logcat 本身也有写入、格式化开销，tag 过滤不能消除应用已经发生的日志生成开销。
+
+在 Perfetto UI 的 SQL 页面按 section 统计已完整结束的业务耗时：
+
+```sql
+SELECT s.name, COUNT(*) AS samples,
+       AVG(s.dur) / 1e6 AS avg_ms, MAX(s.dur) / 1e6 AS max_ms
+FROM slice s
+JOIN thread_track tt ON s.track_id = tt.id
+JOIN thread t USING (utid)
+JOIN process p USING (upid)
+WHERE (p.name = 'com.example.app' OR p.name GLOB 'com.example.app:*')
+  AND s.name GLOB 'biz:*' AND s.dur >= 0
+GROUP BY s.name;
+```
+
+以上查询针对线程同步 section；async/counter 需要按对应 track/table 查询。
+snapshot 只用于窗口统计，重叠快照不可直接累加为全程统计。
+
+## 使用与验证
+
+抓冷启动：trace 启动就绪 → 在受控测试中 force-stop 目标应用 → 启动 → 首帧/业务完成后取 snapshot。
+进程冷启动不等于清空 OS 文件缓存，脚本不修改设备缓存。
+
+功耗实验尽量在电池放电、断 USB 后进行，重连后再取 snapshot；充电会改变电池电流，USB 本身也可能影响休眠。
+5 秒采样适合趋势，不能精确测出几百毫秒冷启动的能耗。默认没有启用 power rails；设备支持且需要短时能耗时可单独开启专项实验。
+
+常驻仍有观察开销，主要来自全系统调度和图形事件。相同负载/温度下重复比较不开 trace、常驻 trace、常驻加 snapshot 三组的
+CPU、帧延迟、功耗、内存与丢包，才可评价是否满足设备预算；本仓库未给出实机开销百分比。
+
+`--clone-by-name` 需客户端和服务支持，脚本只检查客户端参数；启动失败或缺数据时查看设备输出和 `adb shell perfetto --query`。
+新配置必须停止旧会话后重启才能生效。
+
+官方参考：
+- https://perfetto.dev/docs/data-sources/memory-counters
+- https://perfetto.dev/docs/data-sources/frametimeline
+- https://perfetto.dev/docs/data-sources/battery-counters
+- https://perfetto.dev/docs/data-sources/android-log
+- https://perfetto.dev/docs/getting-started/periodic-trace-snapshots
+
+## 启动耗时分析
+
+统一口径：`Start proc:` 开始 → 首个应用内容帧对应的 SurfaceFlinger DisplayFrame 结束。
+默认输出起止时间（相对 trace 起点，毫秒）和耗时；证据缺失或关联不唯一时输出原因。
+
+```bash
+python3 analyze_startup.py snapshots/example.pftrace --package com.mi.car.mobile
+```
+
+加 `--details` 查看完整证据，`--output result.json` 保存当前输出。包名可替换。
+
+启动分析 skill 位于 `skills/android-startup/SKILL.md`，工具位于其 `scripts/` 目录。
+根目录 `analyze_startup.py` 保留为兼容入口。该 skill 依赖官方 `perfetto` skill；
+可通过 PATH、同级 `skills/perfetto/bin/trace_processor` 或 `--tp` 使用其工具。
+
+单份 trace 启动性能分析：
+
+```bash
+python3 analyze_startup.py snapshots/example.pftrace --package com.mi.car.mobile \
+  --breakdown --output analysis/startup.json
+```
+
+输出主线程状态与覆盖率、其他应用线程 CPU、互斥阶段成分、主要 CPU 操作及等待证据。
+累计多线程 CPU 不等于启动墙钟时间；缺少依赖证据时不推断等待原因。
+
+`--breakdown` 同时保存原始 JSON 和同名离线 HTML（可用 `--html` 改路径）。
+HTML 展示线程 CPU、主线程状态/埋点成分及实际时间轴；小于 1 ms 的累计项省略。存在 fulldrawn 时，在同一时间轴上标记首帧与上报节点，并展示前后贡献。
+AI 原因调查保存为独立 findings JSON，再通过 `--findings` 加入报告；
+也可用 skill 中的 `render_startup.py` 从已有 JSON 更新 HTML，无需重解析 trace。
