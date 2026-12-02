@@ -6,10 +6,6 @@ Android Perfetto 启动分析 skills，包含 Google 官方 Perfetto v59.1 skill
 
 推荐使用 npm，一条命令安装两份 skill，无需克隆仓库：
 
-> 发布状态：npm 安装器已完成验证；registry 发布尚待维护者恢复 npm 登录。下面的包名命令将在发布后生效。当前可使用 GitHub Release 中的 `.tgz` 安装：
->
-> `npx --yes --package=https://github.com/SireAI/ai-trace/releases/download/v0.1.1/sireai-ai-trace-0.1.1.tgz ai-trace install`
-
 ```bash
 npx @sireai/ai-trace@latest install
 npx @sireai/ai-trace@latest check
@@ -101,10 +97,10 @@ Google 官方 skill 来自 v59.1 release，原始文件保持不变，额外附�
 npm test
 npm pack --pack-destination dist
 npm login --registry=https://registry.npmjs.org/
-npm publish dist/sireai-ai-trace-0.1.1.tgz --access public --registry=https://registry.npmjs.org/
+npm publish ./dist/sireai-ai-trace-0.1.1.tgz --access public --registry=https://registry.npmjs.org/
 ```
 
-发布账号须拥有 `@sireai` scope 的发布权限；如 npm 要求双因素认证，在本地交互完成。发布成功后再移除上方“发布状态”说明。
+发布账号须拥有 `@sireai` scope 的发布权限；如 npm 要求双因素认证，在本地交互完成。新包可能先显示暂存占位版本；发布后应确认版本、latest 标签及实际 npx 安装均正常。
 
 ## Android 应用性能环形录制
 
