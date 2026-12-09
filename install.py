@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-SKILLS = ('perfetto', 'android-startup')
+SKILLS = ('perfetto', 'android-startup', 'android-memory')
 MARKER = '.ai-trace-install.json'
 
 

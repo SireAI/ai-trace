@@ -31,6 +31,7 @@ def main():
     parser.add_argument('--breakdown', action='store_true', help='analyze main-thread states, phases, operations and other-thread CPU')
     parser.add_argument('--html', type=Path, help='HTML report path (implies --breakdown); default: JSON path with .html suffix')
     parser.add_argument('--findings', type=Path, help='AI findings JSON to include in the HTML report')
+    parser.add_argument('--remote', help='reuse an existing official Trace Processor session')
     args = parser.parse_args()
     if args.html or args.findings:
         args.breakdown = True
@@ -52,7 +53,8 @@ def main():
         with Path(tp_path).open('rb') as executable:
             is_python = executable.read(100).startswith(b'#!/usr/bin/env python')
         prefix = [sys.executable, tp_path] if is_python else [tp_path]
-        result = subprocess.run(prefix + ['query', '--format', 'csv', str(args.trace), sql],
+        target = ['--remote', args.remote] if args.remote else [str(args.trace)]
+        result = subprocess.run(prefix + ['query', '--format', 'csv'] + target + [sql],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
         return list(csv.DictReader(io.StringIO(result.stdout.decode('utf-8'))))
 

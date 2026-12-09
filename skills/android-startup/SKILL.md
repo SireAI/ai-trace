@@ -1,13 +1,31 @@
 ---
 name: android-startup
-description: Analyze a single Android Perfetto trace to identify startup boundaries, explain major main-thread CPU and wait costs, and investigate contributing threads and dependencies.
+description: >-
+  Analyze Android startup performance from an identified Perfetto system trace
+  (.pftrace, .perfetto-trace, or a confirmed Perfetto .pb), or continue its
+  generated startup JSON/HTML report. Select when the request combines that
+  artifact context with cold/warm startup, first frame, TTID, reportFullyDrawn,
+  TTFD, 启动耗时, 首帧, 启动对比, 版本启动变化, or startup main-thread CPU/waits.
+  Supports single runs and paired trace/measurement comparisons. A trace already supplied
+  in the conversation qualifies. Generic startup advice or source-only work
+  without a Perfetto artifact does not select this skill automatically.
 ---
 
 # Android Startup Performance
 
+## Selection and artifact routing
+
+- Automatic selection requires both a known Perfetto artifact/workflow and a startup-analysis goal. Explicit `$android-startup` invocation also selects this skill; if evidence is missing, identify what is needed before measurement.
+- Accept an attached/local/linked system trace, an identified trace from prior conversation, or follow-up on this skill's startup measurement/findings JSON and HTML. A package name, log, screenshot, generic `.pb`/JSON/HTML file, or the word "trace" alone does not establish a Perfetto artifact.
+- "Analyze startup in this Perfetto trace" selects this skill. "Optimize app startup" with only source code uses the relevant code workflow. "Analyze this Perfetto trace" without a startup goal starts with the base `perfetto` skill to identify the question/data.
+- Heap composition, retained objects and GC-root paths belong to `android-memory` when its artifact requirements match. Standalone frame-jank, general CPU, power and native allocation questions use base `perfetto` workflows. GC/allocations encountered while explaining a startup remain supporting startup evidence.
+- If both startup and heap analysis are requested, use each specialist for its own artifact and question; share only verified context. Do not infer heap contents from a `.pftrace` suffix.
+
 Answer: **Why is the main thread not Running, what are the top three contributing dependencies, and what app/system behavior explains them?** Explain the observed run; without a baseline, do not label total duration abnormal.
 
-Use the official `perfetto` skill for trace queries. Bundled scripts collect measurements and render reports; the agent performs causal investigation. Generating tables is not a completed performance analysis. Scope is one trace; no recording, device changes or cross-trace comparison.
+Use the official `perfetto` skill for trace queries. Bundled scripts collect measurements and render reports; the agent performs causal investigation. Generating tables is not a completed performance analysis. Scope is trace analysis, including a selected pair of startups; no recording or device changes.
+
+For two traces or detailed measurement JSONs, use [diff.md](references/diff.md). Run `scripts/diff_startup.py` to compare one explicitly selected startup per side, then investigate the major changes in both traces. Keep the existing milestone definitions. Single-pair differences are observations, not proof of a version regression. Follow the single-run evidence rules below on each side.
 
 ## 1. Establish the interval
 

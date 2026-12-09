@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const SKILLS = ['perfetto', 'android-startup'];
+const SKILLS = ['perfetto', 'android-startup', 'android-memory'];
 const MARKER = '.ai-trace-install.json';
 const exists = p => fs.lstatSync(p, { throwIfNoEntry: false });
 const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));

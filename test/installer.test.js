@@ -16,6 +16,7 @@ test('install, update, check and uninstall interoperate with Python ownership ma
   const dest = workspace(t);
   install(dest);
   assert.equal(check(dest), true);
+  assert.ok(fs.existsSync(path.join(dest, 'android-memory/scripts/analyze_heap.py')));
   const marker = JSON.parse(fs.readFileSync(path.join(dest, 'android-startup/.ai-trace-install.json')));
   assert.equal(marker.project, 'ai-trace');
   install(dest, true);

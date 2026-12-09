@@ -1,5 +1,7 @@
 # Tools and Measurement Contract
 
+For paired startup analysis, use [diff.md](diff.md) and `scripts/diff_startup.py`.
+
 ## Collect
 
 Python 3.7+, standard library only. Use the official perfetto skill's Trace Processor via PATH, a sibling `perfetto/bin/trace_processor`, or `--tp`.
@@ -10,6 +12,8 @@ python3 <skill-dir>/scripts/analyze_startup.py TRACE --package PACKAGE \
 ```
 
 This saves measurement JSON and same-basename offline HTML. Options: `--list` lists packages; `--html PATH` selects HTML output; `--tp PATH` selects Trace Processor. For boundary-only requests omit `--breakdown`. Reuse matching existing JSON rather than reparsing solely for presentation.
+
+`--remote SESSION` reuses a caller-owned official Trace Processor session in both `analyze_startup.py` and `add_fulldrawn.py`. The Diff CLI manages and closes its own sessions; standalone callers manage their session lifetime.
 
 Measurements include absolute nanoseconds, boundary evidence, UPID/UTID and slice/state IDs, main states/slices, exclusive CPU attribution, thread CPU, waits, optional dependency evidence, coverage checks, executed SQL and trace provenance. Keep original measurements separate from AI findings.
 

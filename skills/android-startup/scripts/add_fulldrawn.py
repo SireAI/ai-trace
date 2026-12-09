@@ -5,13 +5,14 @@ from pathlib import Path
 from startup_breakdown import analyze
 
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('json',type=Path);ap.add_argument('--tp',required=True);ap.add_argument('--output',type=Path,required=True);args=ap.parse_args()
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('json',type=Path);ap.add_argument('--tp',required=True);ap.add_argument('--output',type=Path,required=True);ap.add_argument('--remote',help='reuse an existing official Trace Processor session');args=ap.parse_args()
     data=json.loads(args.json.read_text());queries=[]
     def query(sql):
         queries.append(sql)
         tool=Path(shutil.which(args.tp) or args.tp)
         prefix=[sys.executable,str(tool)] if tool.read_bytes()[:100].startswith(b'#!/usr/bin/env python') else [str(tool)]
-        p=subprocess.run(prefix+['query','--format','csv',data['trace'],sql],capture_output=True,text=True,check=True)
+        target=['--remote',args.remote] if args.remote else [data['trace']]
+        p=subprocess.run(prefix+['query','--format','csv']+target+[sql],capture_output=True,text=True,check=True)
         return list(csv.DictReader(io.StringIO(p.stdout)))
     package=data['package'].replace("'","''")
     for index,s in enumerate(data['startups']):

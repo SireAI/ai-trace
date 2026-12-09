@@ -8,3 +8,4 @@ __pycache__/
 perfetto_analysis_report.md
 node_modules/
 *.tgz
+.playwright-cli/

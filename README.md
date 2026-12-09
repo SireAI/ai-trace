@@ -2,6 +2,43 @@
 
 Android Perfetto 启动分析 skills，包含 Google 官方 Perfetto v59.1 skill、首帧/fulldrawn 测量工具、Agent 原因调查流程和离线中文 HTML 报告。
 
+开发中新增 `android-memory`：以 Java Heap Graph / 可解析的 Android HPROF 为输入，分析堆组成、主要保留对象及生命周期泄漏候选。它已接入本地 Node/Python 安装器，尚未发布到 npm；当前 npm `0.1.1` 仍只包含 Perfetto 和启动分析。
+
+```bash
+# 在当前源码目录安装/更新，部署第三份 skill
+python3 install.py --update
+# 独立堆文件或一次 snapshot 调查目录
+python3 skills/android-memory/scripts/analyze_heap.py /path/to/heap.pftrace --output analysis/memory.json
+# 多进程或多快照先列举，再用 --upid / --snapshot-ts 明确选择
+python3 skills/android-memory/scripts/analyze_heap.py /path/to/heap.pftrace --list
+```
+
+Heap Graph 的大保留对象不直接等于泄漏。当前确定性生命周期规则检查：可达 Activity 子类且记录了 `android.app.Activity.mDestroyed=true`。普通 Heap Graph 缺字段值时，工具只交付保留路径和候选；完整调查由 Agent 结合字段、生命周期和可选源码完成，不能宣称达到 Shark 全量规则覆盖。
+
+两份 Heap 对比（同时输出完整 JSON 和离线中文 HTML）：
+
+```bash
+python3 skills/android-memory/scripts/diff_heap.py before.pftrace after.pftrace \
+  --before-label v1.0 --after-label v1.1 \
+  --scenario "同设备；进入首页后静置30秒" \
+  --output analysis/memory_diff.json
+```
+
+默认比较可达对象，展示类型内存/数量增减 Top 10、Activity 变化和 Agent 分析；不可达对象单独查看。代表引用路径保留在 JSON 中供调查。跨混淆版本可传 `--before-mapping` / `--after-mapping` 对齐类名。对象 ID 不跨文件匹配，代表路径不等于全量路径差分。Agent 再按 [Heap Diff 调查流程](skills/android-memory/references/diff.md) 查询两侧数据，解释主要变化；仅凭增长不判定泄漏。
+
+采集接口（需要 Android/profileable 支持）：
+
+```bash
+# heapprofd 为持续采样选项，默认关闭；启用后额外增加 16 MiB 专用 ring
+python3 perfetto_ring.py start com.example.app --heapprofd --sampling-interval-bytes 16384
+# 先保存环形现场，再单独采集 Heap Graph
+python3 perfetto_ring.py snapshot snapshots --heap-graph --package com.example.app
+# 也可只采堆，不需要常驻 trace
+python3 skills/android-memory/scripts/capture_heap.py --package com.example.app --output snapshots/heap.pftrace
+```
+
+`--heap-graph` 输出一个目录，包含 `trace.pftrace`、`heap.pftrace`、`manifest.json`；两份数据不合并，时间不同。记录前后 PID/start ticks/设备/boot ID 并验证图完整性；Heap 失败保留成功的 trace 和错误信息。当前 Android 实机采集需在目标设备上进一步验证，不因非空文件即报告成功。heapprofd 长时 ring 可能覆盖历史增量与基线，native 数值需单独核实覆盖完整性。
+
 ## 安装到 Codex
 
 推荐使用 npm，一条命令安装两份 skill，无需克隆仓库：
@@ -221,3 +258,13 @@ python3 analyze_startup.py snapshots/example.pftrace --package com.mi.car.mobile
 HTML 展示线程 CPU、主线程状态/埋点成分及实际时间轴；小于 1 ms 的累计项省略。存在 fulldrawn 时，在同一时间轴上标记首帧与上报节点，并展示前后贡献。
 AI 原因调查保存为独立 findings JSON，再通过 `--findings` 加入报告；
 也可用 skill 中的 `render_startup.py` 从已有 JSON 更新 HTML，无需重解析 trace。
+
+启动单次对比（开发中，尚未发布到 npm）：
+
+```bash
+python3 skills/android-startup/scripts/diff_startup.py before.pftrace after.pftrace \
+  --package com.example.app --before-label v1 --after-label v2 \
+  --output analysis/startup_diff.json
+```
+
+支持 trace 或详细启动 JSON，自动生成完整差异 JSON 与离线中文 HTML；比较首帧、首帧后与 fulldrawn 全程，包含主线程状态、全部 Running 操作、其他状态上下文与其他线程 CPU。多个启动实例用 `--list` 查看后，传 `--before-id/--after-id` 选择。缺少 fulldrawn 时保留首帧对比。Agent 按 [启动 Diff 流程](skills/android-startup/references/diff.md) 继续查询两侧依赖与原因；单次差异不直接判定版本回归。

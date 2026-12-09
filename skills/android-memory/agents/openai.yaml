@@ -1,0 +1,3 @@
+interface:
+  display_name: "Android Memory"
+  short_description: "Analyze Perfetto heaps, retention paths and snapshot diffs"

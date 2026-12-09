@@ -12,7 +12,7 @@
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
   "files": [
     "bin/", "src/", "skills/**/SKILL.md", "skills/**/*.md", "skills/**/*.py",
-    "skills/**/*.sql", "skills/**/*.pftxt", "skills/**/*.yaml", "skills/perfetto/LICENSE",
+    "skills/**/*.sql", "skills/**/*.pftxt", "skills/**/*.yaml", "skills/**/*.html", "skills/perfetto/LICENSE",
     "skills/perfetto/bin/trace_processor", "VERSION", "upstream-lock.json",
     "THIRD_PARTY_NOTICES", "LICENSE"
   ],

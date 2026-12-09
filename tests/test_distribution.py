@@ -68,5 +68,6 @@ class DistributionTests(unittest.TestCase):
         subprocess.run([sys.executable,str(root/'install.py'),'--dest',str(dest)],check=True,capture_output=True)
         subprocess.run([sys.executable,str(root/'install.py'),'--dest',str(dest),'--check'],check=True,capture_output=True)
         subprocess.run([sys.executable,str(dest/'android-startup/scripts/analyze_startup.py'),'--help'],check=True,capture_output=True)
+        subprocess.run([sys.executable,str(dest/'android-memory/scripts/analyze_heap.py'),'--help'],check=True,capture_output=True)
 
 if __name__=='__main__':unittest.main()
