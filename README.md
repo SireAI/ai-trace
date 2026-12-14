@@ -45,12 +45,53 @@ python3 skills/android-memory/scripts/capture_heap.py --package com.example.app 
 
 推荐使用 npm，一条命令安装三份 skill，无需克隆仓库：
 
+### 首次安装
+
 ```bash
 npx @sireai/ai-trace@latest install
 npx @sireai/ai-trace@latest check
 ```
 
+默认安装到 `~/.codex/skills/`；设置了 `CODEX_HOME` 时安装到 `$CODEX_HOME/skills/`。安装后下一轮 Codex 对话即可使用：
+
+```text
+使用 $android-startup 分析 /绝对路径/example.pftrace，目标包名 com.example.app。
+使用 $android-memory 分析 /绝对路径/heap.pftrace，输出内存组成与泄漏分析报告。
+```
+
 安装需要 Node.js 18+；trace 分析需要 Python 3.7+。默认不下载原生 Trace Processor；首次分析会由官方 wrapper 下载。npm 安装本身不执行自动安装钩子，只有显式执行 `install` 才会写入 Codex skill 目录。
+
+### 更新已有安装
+
+如果之前通过本项目 npm/Python 安装器安装：
+
+```bash
+npx @sireai/ai-trace@latest update
+npx @sireai/ai-trace@latest check
+```
+
+`update` 会安装缺少的 Skill，并更新由安装器管理且未被本地修改的 Skill。若提示 `Unmanaged skill already exists`，或目录来自 skill-installer、手动复制，请按下节处理；仅重复 `update` 不会接管这些目录。
+
+### 处理外部安装或本地修改
+
+保留旧版本后重新安装。以下命令仅备份启动和内存 Skill；已有外部官方 Perfetto 会由安装器保留：
+
+```bash
+ai_trace_codex_root="${CODEX_HOME:-$HOME/.codex}"
+ai_trace_backup_root="$ai_trace_codex_root/skill-backups/ai-trace-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$ai_trace_backup_root"
+for ai_trace_skill in android-startup android-memory; do
+  if [ -e "$ai_trace_codex_root/skills/$ai_trace_skill" ] || [ -L "$ai_trace_codex_root/skills/$ai_trace_skill" ]; then
+    mv "$ai_trace_codex_root/skills/$ai_trace_skill" "$ai_trace_backup_root/"
+  fi
+done
+npx @sireai/ai-trace@latest install
+npx @sireai/ai-trace@latest check
+```
+
+备份放在 `skills/` 之外，避免 Codex 把备份也识别为 Skill。旧版本若有自定义内容，可从上述备份中取回。由安装器管理但修改过的 `perfetto` 也会拒绝更新；如需替换它，同样先备份到 `skills/` 目录外，再安装。
+
+### 其他安装选项
 
 ```bash
 npx @sireai/ai-trace@latest update        # 用最新 npm 包更新受管理的 skills
@@ -86,6 +127,21 @@ python3 install.py --uninstall    # 仅移除本安装器管理且未被修改�
 ```
 
 不覆盖用户修改或其他来源的同名启动 skill。默认安装不下载原生 Trace Processor；首次查询由官方 wrapper 下载并校验，完全离线环境需预置其缓存。
+
+## Multica 工作区安装 / 更新
+
+本机 Codex 安装与 Multica 工作区技能库相互独立。执行 npm 安装不会让 Skill 自动出现在 Multica 的“添加 skill”弹窗中；需要另外导入，再在页面分配给 Agent。
+
+首次导入固定版本：
+
+```bash
+multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.0/skills/perfetto
+multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.0/skills/android-startup
+multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.0/skills/android-memory
+multica skill list
+```
+
+工作区已有同名 Skill 时，导入命令增加 `--on-conflict overwrite`，用指定版本覆盖对应内容。若 GitHub 服务端下载失败，可将单份 Skill 的完整目录打成 ZIP（保留脚本和参考文件，根目录包含 `SKILL.md`），使用 `multica skill import --file /path/to/skill.zip` 导入；更新同样增加 `--on-conflict overwrite`。
 
 ## GitHub / Codex 分发
 
