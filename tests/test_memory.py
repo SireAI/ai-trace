@@ -14,7 +14,7 @@ sys.path.insert(0, str(SCRIPTS))
 from analyze_heap import analyze, category, is_subclass, reference_path, select_snapshot
 from perfetto_client import Client
 from capture_heap import capture, heap_config
-from render_memory import render
+from render_memory import render, reachable_types
 import perfetto_ring
 
 
@@ -62,6 +62,44 @@ def hprof_fixture(payload_size=128):
 
 
 class MemoryTests(unittest.TestCase):
+    def test_reachable_top_types_does_not_mix_unreachable_or_retained_bytes(self):
+        data = {'classes': [
+            {'name': 'Bitmap', 'instances': 100, 'java_bytes': 999999,
+             'associated_native_bytes': 99999999, 'reachable_instances': 1,
+             'reachable_java_bytes': 50, 'reachable_native_bytes': 200},
+            {'name': 'Bitmap', 'reachable_instances': 2, 'reachable_java_bytes': 100,
+             'reachable_native_bytes': 300},
+            {'name': 'DeadPayload', 'reachable_instances': 0, 'java_bytes': 99999999}]}
+        rows = reachable_types(data)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['instances'], 3)
+        self.assertEqual(rows[0]['total_bytes'], 650)
+
+    def test_legacy_native_values_are_not_fabricated_for_reachable_objects(self):
+        data = {'capabilities': {'native_size': True}, 'classes': [
+            {'name':'Bitmap','instances':9,'java_bytes':450,'associated_native_bytes':9000000,
+             'reachable_instances':1,'reachable_java_bytes':50},
+            {'name':'Payload','instances':2,'java_bytes':200,'associated_native_bytes':0,
+             'reachable_instances':1,'reachable_java_bytes':100}]}
+        rows = reachable_types(data)
+        self.assertEqual(rows[0]['name'], 'Payload')  # explicit Java fallback for the whole ranking
+        bitmap = next(r for r in rows if r['name']=='Bitmap')
+        self.assertIsNone(bitmap['native_bytes'])
+        self.assertIsNone(bitmap['total_bytes'])
+        html = render(dict(data,status='ok',totals={}))
+        self.assertIn('关联原生未完整记录',html)
+
+    def test_unavailable_native_column_and_activity_text_are_rendered_safely(self):
+        data = {'status':'ok','capabilities':{'native_size':False},'totals':{},'activities':[
+            {'name':'Activity','instances':'<script>x</script>','reachable':'1','unreachable':'0'}],
+            'classes':[{'name':'A','instances':1,'reachable_instances':1,'java_bytes':10,
+                        'reachable_java_bytes':10,'associated_native_bytes':0,'reachable_native_bytes':0}]}
+        self.assertIsNone(reachable_types(data)[0]['native_bytes'])
+        html=render(data)
+        self.assertNotIn('<script>',html)
+        self.assertIn('&lt;script&gt;',html)
+        self.assertIn('关联原生未完整记录',html)
+
     def test_shallow_categories_and_snapshot_identity(self):
         self.assertEqual(category('com.example.app.Page[]', 'com.example.app'), 'arrays')
         rows = [{'upid': '1', 'graph_sample_ts': '10', 'process_name': 'com.example.app'},
@@ -126,7 +164,7 @@ class MemoryTests(unittest.TestCase):
         html = render(data)
         self.assertNotIn('<script>', html)
         self.assertIn('&lt;script&gt;', html)
-        self.assertIn('无法执行完整销毁状态判断', html)
+        self.assertNotIn('<h2>保留对象与引用路径</h2>', html)
 
     def test_real_hprof_lifecycle_and_weak_reference_control(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -21,7 +21,7 @@ Artifact context may come from this request or the ongoing conversation. Explici
 
 | Request | Workflow |
 | --- | --- |
-| One heap: overview, large types, Activity counts | [tools.md](references/tools.md): validate, then build the interactive Heap Explorer |
+| One heap: overview, large types, Activity counts | [tools.md](references/tools.md): validate, then generate the unified memory report |
 | Why so much memory? What retains it? Is it leaking? | Above, then [analysis.md](references/analysis.md): investigate relevant objects and owners |
 | Two heaps: what grew/shrank, why versions differ | [diff.md](references/diff.md): measure both sides, then investigate major changes |
 | Capture a heap | [tools.md](references/tools.md#capture): capture only when requested |
@@ -33,7 +33,7 @@ Plain HPROF without established Perfetto/AI Trace intent routes to an available 
 ## Establish valid measurements
 
 - Select exactly one `(upid, graph_sample_ts)` per side. Package names are parameters, never fixed; process restarts and secondary processes are separate. HPROF may have no process name.
-- Inspect parser `error`/`data_loss`, graph completeness and accounting. No reported errors is not proof of completeness. The single-heap analyzer filters quality stats to heap/hprof names: also query all positive errors using [queries.md](references/queries.md). Unresolved errors keep conclusions partial.
+- Inspect parser `error`/`data_loss`, graph completeness and accounting. No reported errors is not proof of completeness. The analyzer checks both heap/hprof stats and all positive parser errors. Unresolved errors keep conclusions partial and disable automatic leak verdicts.
 - Use **reachable objects** for live-heap rankings and comparisons; show unreachable separately. The analyzer's `classes.java_bytes` includes both, so do not reuse it as a reachable Top 10.
 - Class composition sums each object's Java self bytes once, plus separately recorded associated native bytes. Neither is full RSS/PSS/native/GPU memory. Missing native data is unavailable, not zero physical usage.
 - Dominated/retained bytes include descendants. Nested subtrees overlap; never sum per-instance retained sizes or use them for an additive composition chart. Explorer branch totals are shortest-path aggregates, not dominator retention.
@@ -50,8 +50,10 @@ Separate **measured change**, **verified holder**, and **cause/lifecycle judgmen
 ## Deliver
 
 - Keep complete measurement JSON and executed SQL/results. Write Agent conclusions to a separate findings JSON; never edit measurements to fit an explanation.
-- Single heap: default to the Chinese **Heap Explorer** (overview, Activity classes/counts, reachable memory Top 10, Object Size/Count search and focus). Findings go in a concise Chinese Markdown investigation report; Explorer does not currently consume findings JSON. `render_memory.py` is an optional detailed diagnostic report, not the default overview.
+- Single heap: deliver exactly one Chinese HTML titled **内存组成与泄漏分析**, rendered by `render_memory.py` from complete `analyze_heap.py` JSON. Preserve composition charts, reachable/unreachable totals, Activity counts, reachable memory Top 10, all-class details, major retainers, detected leak traces. Do not render an AI cause-analysis chapter; keep Agent findings in separate JSON/Markdown. Omit the generic retained-object/reference-path chapter; keep those details in JSON for investigation. Do not additionally generate an Explorer/diagnostic HTML; `build_explorer.py` is only a compatibility entrypoint to this same renderer.
+- The analyzer automatically checks every reachable Activity independently of `--top`: direct `mDestroyed` values, or the version-gated Android 15 cleanup rule. The latter requires an initialized platform FragmentManager, cleared host/container, removed Activity registry membership and detached/cleared window references. It is source-based lifecycle inference, not a direct field read. See `leak_detection.checks` for per-object evidence and unassessed coverage. This is Activity-specific detection, not Shark's full inspector set.
 - Diff: use the Chinese diff HTML with before/after values, gross increases/decreases, net change, searchable type ranks, Activity changes and Agent findings. No standalone holder-path section; paths remain investigation data in JSON.
+- For rule-identified leak results, use Shark-style LeakTrace presentation: checked/leaking object counts and one shortest valid GC-root path per leaking object, without confidence scores or suspicion labels. Collapse per-object detection reasons into a small question-mark control; omit the generic object/reference explorer chapter. Read [analysis.md](references/analysis.md#leak-path-presentation) for path selection and coverage rules; this presentation contract does not turn unresolved lifecycle candidates into detected leaks.
 - HTML is standalone/offline, with no JSON download control. Keep labels plain, avoid repeated section explanations and generic advice. Display filtering never changes totals or raw JSON.
 - Report the dominant finding first, quantify it, cite the relevant evidence, and distinguish hypotheses. Save a reproducible Markdown report for a multi-query investigation, as required by the base Perfetto skill. A data-only preview is not a completed cause analysis.
 

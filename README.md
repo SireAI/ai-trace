@@ -1,8 +1,8 @@
 # AI Trace
 
-Android Perfetto 启动分析 skills，包含 Google 官方 Perfetto v59.1 skill、首帧/fulldrawn 测量工具、Agent 原因调查流程和离线中文 HTML 报告。
+Android Perfetto 性能分析 skills，包含 Google 官方 Perfetto v59.1、启动分析与 Diff、Java 堆内存分析与 Heap Diff，以及离线中文 HTML 报告。
 
-开发中新增 `android-memory`：以 Java Heap Graph / 可解析的 Android HPROF 为输入，分析堆组成、主要保留对象及生命周期泄漏候选。它已接入本地 Node/Python 安装器，尚未发布到 npm；当前 npm `0.1.1` 仍只包含 Perfetto 和启动分析。
+`0.2.0` 新增 `android-memory`：支持 Java Heap Graph / 可解析的 Android HPROF、Activity 泄漏规则检测、单条最短强引用根路径与 Heap Diff。Node/Python 安装器统一部署 `perfetto`、`android-startup`、`android-memory` 三份 Skill。
 
 ```bash
 # 在当前源码目录安装/更新，部署第三份 skill
@@ -13,7 +13,9 @@ python3 skills/android-memory/scripts/analyze_heap.py /path/to/heap.pftrace --ou
 python3 skills/android-memory/scripts/analyze_heap.py /path/to/heap.pftrace --list
 ```
 
-Heap Graph 的大保留对象不直接等于泄漏。当前确定性生命周期规则检查：可达 Activity 子类且记录了 `android.app.Activity.mDestroyed=true`。普通 Heap Graph 缺字段值时，工具只交付保留路径和候选；完整调查由 Agent 结合字段、生命周期和可选源码完成，不能宣称达到 Shark 全量规则覆盖。
+单堆默认只输出一份“内存组成与泄漏分析”HTML，包含组成、Activity、可达 Top 10、主要保留对象和泄漏路径；不展示泛化引用分支或 AI 原因章节。完整测量和 Agent 调查分别保留为 JSON/Markdown。
+
+自动检测覆盖可达 Activity：优先读取 `mDestroyed`；字段不可用时，仅 SDK 35 启用 AOSP Android 15 组合销毁清理规则。命中规则后必须存在有效强引用根路径，才计入规则定义的泄漏。HTML 每个对象只显示一条最短路径，判定依据收于问号；未完成的判定保留在 JSON。结构规则是源码推断，可能受 OEM 修改影响；单快照不能测得持续未释放时长，也不是 Shark 全量生命周期规则覆盖。
 
 两份 Heap 对比（同时输出完整 JSON 和离线中文 HTML）：
 
@@ -41,7 +43,7 @@ python3 skills/android-memory/scripts/capture_heap.py --package com.example.app 
 
 ## 安装到 Codex
 
-推荐使用 npm，一条命令安装两份 skill，无需克隆仓库：
+推荐使用 npm，一条命令安装三份 skill，无需克隆仓库：
 
 ```bash
 npx @sireai/ai-trace@latest install
@@ -55,7 +57,7 @@ npx @sireai/ai-trace@latest update        # 用最新 npm 包更新受管理的 
 npx @sireai/ai-trace@latest uninstall     # 只移除受管理且未修改的 skills
 npx @sireai/ai-trace@latest check --runtime # 可选：验证分析运行时，可能联网下载
 # 固定版本
-npx @sireai/ai-trace@0.1.1 install
+npx @sireai/ai-trace@0.2.0 install
 # 自定义目录
 npx @sireai/ai-trace@latest install --dest /path/to/skills
 ```
@@ -74,7 +76,7 @@ python3 install.py --check --runtime
 ```
 
 默认安装到 `$CODEX_HOME/skills`（未设置时为 `~/.codex/skills`）。也可用 `--dest /path/to/skills` 指定目录。
-安装器同时部署 `perfetto`、`android-startup`；保留已有外部 Perfetto，不保证其版本兼容，建议运行 runtime 检查。不会修改 Codex 的权限、模型或全局配置。安装后下一轮对话使用：
+安装器同时部署 `perfetto`、`android-startup`、`android-memory`；保留已有外部 Perfetto，不保证其版本兼容，建议运行 runtime 检查。不会修改 Codex 的权限、模型或全局配置。安装后下一轮对话使用：
 
 > 使用 $android-startup 分析 /绝对路径/example.pftrace，目标包名 com.example.app，调查主线程非 Running 的 Top 3 因素，输出 JSON 和中文 HTML。
 
@@ -92,7 +94,7 @@ GitHub 仓库：[SireAI/ai-trace](https://github.com/SireAI/ai-trace)。参考�
 从 GitHub 安装固定版本：
 
 ```bash
-git clone --branch v0.1.1 https://github.com/SireAI/ai-trace.git
+git clone --branch v0.2.0 https://github.com/SireAI/ai-trace.git
 cd ai-trace
 python3 install.py
 python3 install.py --check
@@ -100,14 +102,14 @@ python3 install.py --check
 
 也可直接对 Codex 说：
 
-> 使用 skill-installer，从 SireAI/ai-trace 安装 skills/perfetto 和 skills/android-startup，指定 ref v0.1.1。若同名 skill 已存在，保留并报告。
+> 使用 skill-installer，从 SireAI/ai-trace 安装 skills/perfetto、skills/android-startup 和 skills/android-memory，指定 ref v0.2.0。若同名 skill 已存在，保留并报告。
 
 官方安装器不会执行本项目 install.py，目录已存在时会拒绝覆盖；本项目安装器只更新由其管理的安装。建议固定 release tag；使用 main 会获取开发中的内容。
 
 仓库提供 `.codex-plugin/plugin.json` 和 `.agents/plugins/marketplace.json`，结构参考 Google 官方 Perfetto 插件。支持 Plugin 的 Codex 版本可添加 marketplace，再从插件列表安装 AI Trace：
 
 ```bash
-codex plugin marketplace add SireAI/ai-trace --ref v0.1.1
+codex plugin marketplace add SireAI/ai-trace --ref v0.2.0
 ```
 
 标准 skills 目录是核心交付格式，Python 安装器不依赖 Plugin 支持。避免同时通过两种方式安装同一套 skills。Plugin 元数据已做结构检查，桌面端实际安装须在发布后验证。
@@ -122,7 +124,7 @@ npm test
 npm pack --dry-run
 ```
 
-输出 `dist/ai-trace-0.1.1.zip` 和 SHA-256 文件。发布包按白名单收集源码、skills、许可和元数据，不包含 snapshots、analysis、trace 或本机缓存。包内安装器可独立运行。版本来自 VERSION，须与 Plugin 版本一致。
+输出 `dist/ai-trace-0.2.0.zip` 和 SHA-256 文件。发布包按白名单收集源码、skills、许可和元数据，不包含 snapshots、analysis、trace 或本机缓存。包内安装器可独立运行。版本来自 VERSION，须与 Plugin 版本一致。
 
 Google 官方 skill 来自 v59.1 release，原始文件保持不变，额外附上 Apache-2.0 LICENSE；版本、上游链接、归档与文件校验值见 upstream-lock.json。项目自有代码为 MIT；第三方声明见 THIRD_PARTY_NOTICES。
 
@@ -134,7 +136,7 @@ Google 官方 skill 来自 v59.1 release，原始文件保持不变，额外附�
 npm test
 npm pack --pack-destination dist
 npm login --registry=https://registry.npmjs.org/
-npm publish ./dist/sireai-ai-trace-0.1.1.tgz --access public --registry=https://registry.npmjs.org/
+npm publish ./dist/sireai-ai-trace-0.2.0.tgz --access public --registry=https://registry.npmjs.org/
 ```
 
 发布账号须拥有 `@sireai` scope 的发布权限；如 npm 要求双因素认证，在本地交互完成。新包可能先显示暂存占位版本；发布后应确认版本、latest 标签及实际 npx 安装均正常。
@@ -259,7 +261,7 @@ HTML 展示线程 CPU、主线程状态/埋点成分及实际时间轴；小于 
 AI 原因调查保存为独立 findings JSON，再通过 `--findings` 加入报告；
 也可用 skill 中的 `render_startup.py` 从已有 JSON 更新 HTML，无需重解析 trace。
 
-启动单次对比（开发中，尚未发布到 npm）：
+启动单次对比：
 
 ```bash
 python3 skills/android-startup/scripts/diff_startup.py before.pftrace after.pftrace \

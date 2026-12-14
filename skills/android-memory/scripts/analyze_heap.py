@@ -110,24 +110,29 @@ def analyze(client, package=None, upid=None, ts=None, top=12, max_nodes=5000,
     name = 'COALESCE(c.deobfuscated_name,c.name)' if 'deobfuscated_name' in classes_columns else 'c.name'
     stats = client.query("SELECT name,idx,severity,value FROM stats WHERE value>0 AND (name GLOB 'heap_graph*' OR name GLOB 'hprof*')")
     errors = [s for s in stats if s.get('severity') in ('error', 'data_loss')]
+    all_errors = client.query("SELECT name,idx,severity,value FROM stats WHERE value>0 AND severity IN ('error','data_loss')")
+    for row in all_errors:
+        if row not in errors: errors.append(row)
     result['quality'] = {'stats': stats, 'graph_integrity': 'errors_recorded' if errors else 'no_reported_graph_errors',
-                         'scope': 'stats may cover other dumps in the same file'}
+                         'all_errors': all_errors, 'scope': 'stats may cover other dumps in the same file'}
     result['capabilities'] = {'native_size': 'native_size' in objects_columns,
                                'primitive_fields': False, 'allocation_stacks': False}
     totals = client.query('''SELECT COUNT(*) AS objects,SUM(o.self_size) AS java_bytes,
       SUM(%s) AS associated_native_bytes,SUM(CASE WHEN o.reachable THEN o.self_size ELSE 0 END) AS reachable_java_bytes,
+      SUM(CASE WHEN o.reachable THEN %s ELSE 0 END) AS reachable_native_bytes,
       SUM(CASE WHEN o.reachable THEN 1 ELSE 0 END) AS reachable_objects
-      FROM heap_graph_object o WHERE %s''' % (native, scope))[0]
+      FROM heap_graph_object o WHERE %s''' % (native, native, scope))[0]
     result['totals'] = {k: number(v) for k, v in totals.items()}
     class_rows = client.query('''SELECT o.type_id,%s AS name,c.name AS original_name,c.location,c.classloader_id,
       COUNT(*) AS instances,SUM(o.self_size) AS java_bytes,SUM(%s) AS associated_native_bytes,
       SUM(CASE WHEN o.reachable THEN o.self_size ELSE 0 END) AS reachable_java_bytes,
+      SUM(CASE WHEN o.reachable THEN %s ELSE 0 END) AS reachable_native_bytes,
       SUM(CASE WHEN o.reachable THEN 1 ELSE 0 END) AS reachable_instances
       FROM heap_graph_object o JOIN heap_graph_class c ON c.id=o.type_id WHERE %s
-      GROUP BY o.type_id ORDER BY java_bytes DESC,o.type_id''' % (name, native, scope))
+      GROUP BY o.type_id ORDER BY java_bytes DESC,o.type_id''' % (name, native, native, scope))
     groups = {}
     for row in class_rows:
-        for key in ('type_id', 'instances', 'java_bytes', 'associated_native_bytes', 'reachable_java_bytes', 'reachable_instances'):
+        for key in ('type_id', 'instances', 'java_bytes', 'associated_native_bytes', 'reachable_java_bytes', 'reachable_native_bytes', 'reachable_instances'):
             row[key] = number(row[key])
         row['category'] = category(row['name'], package)
         row['java_share'] = row['java_bytes'] / max(result['totals']['java_bytes'], 1)
@@ -157,6 +162,12 @@ def analyze(client, package=None, upid=None, ts=None, top=12, max_nodes=5000,
     classes = {number(r['id']): {'name': r['name'], 'superclass_id': number(r['superclass_id']) if r['superclass_id'] is not None else None}
                for r in client.query('SELECT id,name,superclass_id FROM heap_graph_class')}
     activity_types = [i for i in classes if is_subclass(i, 'android.app.Activity', classes)]
+    result['activities'] = client.query('''SELECT %s AS name,COUNT(*) AS instances,
+      SUM(CASE WHEN o.reachable THEN 1 ELSE 0 END) AS reachable,
+      SUM(CASE WHEN NOT o.reachable THEN 1 ELSE 0 END) AS unreachable
+      FROM heap_graph_object o JOIN heap_graph_class c ON c.id=o.type_id
+      WHERE %s AND o.type_id IN (%s) GROUP BY %s ORDER BY reachable DESC,name''' %
+      (name, scope, ','.join(map(str, activity_types)) or '-1', name))
     primitive_columns = client.columns('heap_graph_primitive')
     data_columns = client.columns('heap_graph_object_data')
     lifecycle = []
@@ -169,6 +180,7 @@ def analyze(client, package=None, upid=None, ts=None, top=12, max_nodes=5000,
           WHERE %s AND o.reachable=1 AND o.type_id IN (%s)
           AND p.field_name='android.app.Activity.mDestroyed'
           ORDER BY d.dominated_size_bytes+COALESCE(d.dominated_native_size_bytes,0) DESC,o.id''' % (name, scope, ','.join(map(str, activity_types))))
+    primitive_lifecycle = list(lifecycle)
     tested_activities = len(lifecycle)
     lifecycle = [row for row in lifecycle if number(row['bool_value']) == 1]
     primitive_count = client.query('SELECT COUNT(*) AS n FROM heap_graph_primitive')[0]
@@ -284,6 +296,24 @@ def analyze(client, package=None, upid=None, ts=None, top=12, max_nodes=5000,
     result['leak_summary'] = {'suspected_leaks': sum(c['status'] == 'suspected_leak' for c in reports),
                                'conclusion': 'rule_based_candidates_require_lifecycle_review',
                                'coverage': 'bounded candidate paths; no universal leak-free verdict'}
+    from leak_detection import detect
+    result['leak_detection'] = detect(client, u, t, activity_types, primitive_lifecycle, errors)
+    # Keep legacy bounded triage results explicitly separate from the full census.
+    result['legacy_leak_summary'] = result['leak_summary']
+    result['legacy_leak_groups'] = result['leak_groups']
+    detection = result['leak_detection']
+    result['leak_summary'] = {k: detection[k] for k in
+        ('studied_count', 'assessed_count', 'leak_count', 'non_match_count', 'unassessed_count', 'type_count', 'complete')}
+    result['leak_summary']['scope'] = detection['scope']
+    all_groups = {}
+    for leak in detection['leaks']:
+        path = leak['path']
+        signature = path['root_type']+'|'+leak['class_name']+'|'+ '|'.join(
+            e['owner_class']+'.'+e['field_name']+'->'+e['owned_class'] for e in path['edges'])
+        group = all_groups.setdefault(signature, {'signature': signature, 'class_name': leak['class_name'],
+            'object_ids': [], 'size_policy': 'not summed: nested/shared sets require deduplication'})
+        group['object_ids'].append(leak['object_id'])
+    result['leak_groups'] = list(all_groups.values())
     result['queries'] = client.log
     return result
 

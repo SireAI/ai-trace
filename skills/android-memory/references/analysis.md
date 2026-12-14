@@ -23,7 +23,9 @@ Leak investigation needs three separate facts:
 | It is still retained | Complete recorded strong GC-root path at the selected snapshot |
 | The retention is abnormal/persistent | Cleanup contract, elapsed teardown grace period or repeat controlled evidence |
 
-The helper checks reachable Activity subclasses with a recorded `android.app.Activity.mDestroyed=true`. This is a lifecycle candidate, not universal Shark coverage. Inspect `rules[].tested_instances` and status: even when some instances were tested, others may lack values. File-wide `capabilities.primitive_fields=true` does not establish selected Activity coverage. An unavailable field is unknown, not false. Without lifecycle evidence, report a retention candidate, not a confirmed leak or “no leaks”.
+The helper first checks recorded `android.app.Activity.mDestroyed` on each reachable Activity. If unavailable, SDK35 alone enables `aosp15_destroy_cleanup`: an initialized PhoneWindow/DecorView and platform FragmentManager chain must exist; FragmentManager host/container must be cleared; the object must be absent from a readable ActivityThread.mActivities ArrayMap; Activity.mDecor and DecorView parent/attach-info must be cleared. All conditions are required. The framework record's mere existence is not registry membership. Other SDKs/missing prerequisites/contradictions remain unassessed, not normal. This versioned AOSP inference can differ from OEM code; keep the basis in JSON and name the cleanup rule in HTML.
+
+After a positive lifecycle rule, require a shortest strong root path before adding the object to `leak_detection.leaks`. Every reachable Activity is checked regardless of `--top`/legacy path budgets. Parser errors/data loss disable verdicts. `studied_count = assessed_count + unassessed_count`, and `assessed_count = leak_count + non_match_count`; matched lifecycle objects without a complete strong path stay unassessed. These are rule-defined leaks in this snapshot, not measured persistence or universal Shark coverage. Missing primitive data is unknown, not false; do not claim no leaks outside evaluated rules.
 
 Identify the registration/cache/task, actual retaining fields and expected cleanup point. Inspect alternate strong paths before suggesting one field be cleared. Source is useful when available; absence of source does not invalidate measured counts or verified paths, but can leave the cleanup cause unresolved. A later Activity destroy trace event cannot identify an earlier heap instance by class name alone.
 
@@ -34,6 +36,16 @@ Identify the registration/cache/task, actual retaining fields and expected clean
 - Analyzer candidate paths can use bounded reverse search or a full strong-reference BFS depending on data/budget. `budget_exhausted`, `depth_limit` and missing recorded paths are incomplete evidence, not absence of a holder.
 - Shortest-path aggregation, dominator subtrees and exact object reference chains answer different questions. Class-level Explorer nodes are not individual identities. Objects can have alternative paths.
 - Deduplicate nested/shared retained sets and related causes. An Activity, its View subtree and its Bitmap payload may describe one issue, not three independent savings.
+
+## Leak-path presentation
+
+For each rule-identified leaking object, display exactly **one shortest valid GC-root reference path**, in Shark LeakTrace style (`GC Root`, class/instance nodes, actual reference fields, final leaking object). Search across all recorded roots after reference-strength exclusions, minimizing actual edge count. Multiple paths to the same object do not create multiple leaks or HTML entries. For equal-length paths use a stable root/edge ordering, never retained size or class-name preference. Preserve every real intermediate edge; do not turn a dominator parent into a field or remove wrappers to claim a shorter path. A root object itself has a valid zero-edge path.
+
+Shark's implementation is a *prioritized* shortest-path search: known library-leak paths and Java-local roots may be deprioritized, and current versions can handle nested leaking objects separately. Its selected path is not necessarily the globally fewest-edge path. Borrow its readable LeakTrace format; do not claim identical selection semantics. This project's requested default is strictly shortest among valid recorded paths, with no implicit library/root priority.
+
+Only claim shortest when the search guarantees it. A truncated reverse search may find a path without proving global minimality; keep the incomplete result in investigation data and finish the search before presenting it as shortest. HTML need not list alternate paths. The Agent may inspect them internally before claiming that clearing one field releases the object. Keep path semantics separate from dominator retained-size calculation.
+
+Count checked objects, rule-identified leaks and unassessed objects separately; neither path grouping nor path extraction budgets change object counts. If leak results are available, the leak chapter presents counts and one path per object (identical paths may be grouped with object counts), without confidence scores or suspicion labels. Unassessed objects are not passed as healthy; lifecycle uncertainty must be resolved by the detection contract, not hidden by UI wording.
 
 ## Optional context
 

@@ -1,4 +1,5 @@
 analysis/
+analysis_memory/
 snapshots/
 output/
 dist/

@@ -16,23 +16,18 @@ python3 scripts/analyze_heap.py /path/to/snapshot-directory \
 
 `--package` matches one exact process name, not colon-suffixed subprocesses. HPROF may have no process name; use UPID/time. Read JSON `status`: `no_heap_graph` or `selection_required` is not success even if a file was written. Ambiguous inputs require a choice, not merging or silently picking the largest dump.
 
-The analyzer writes measurement JSON and a diagnostic HTML. For the default user-facing preview, pass the **resolved heap file**, same UPID/time, to:
+The analyzer writes complete measurement JSON and exactly one same-basename offline Chinese HTML titled **内存组成与泄漏分析**. This is the default and only single-heap report; do not generate an additional Explorer or diagnostic report.
+
+It combines the original composition/retainer report with Activity counts, a reachable Java + associated-native Top 10 and the automatic leak chapter. Separate reachable/unreachable accounting from full-object composition. Keep full-class details expandable; retained subtrees can overlap and must not be added. The generic object/reference explorer remains removed.
+
+Re-render measurements without reloading the heap (Agent findings stay in separate JSON/Markdown and are not displayed in this HTML):
 
 ```bash
-python3 scripts/build_explorer.py /path/to/heap.pftrace \
-  --upid 2 --snapshot-ts 123456 --output analysis/heap_explorer.html
+python3 scripts/render_memory.py analysis/memory.json \
+  --output analysis/memory.html
 ```
 
-Explorer accepts a file, not a bundle directory; it has no `--package` or mapping option. It writes HTML plus sibling JSON. It currently assumes native-size/class metadata columns used by the bundled runtime. Inspect schema and adapt queries if unsupported; an export error is not an empty heap. Run the integrity checks in [queries.md](queries.md) first: Explorer itself does not perform quality validation. If integrity remains unresolved, label the preview partial in the report and user response.
-
-Default presentation:
-
-- Overview: reachable Java/associated native and object counts; unreachable separate.
-- Activity: subclass names, total/reachable/unreachable counts.
-- Top 10 memory types: reachable Java self + recorded associated native, actual Java instance count.
-- Official `experimental_flamegraph('graph', ...)`: Object Size/Count, Java/native filtering, search/highlight, focus and node details. Its shortest-path branch sizes are not dominator retained sizes. Native synthetic nodes participate in official graph counts; they are not extra Java objects or malloc events.
-
-Do not use cached `ui.perfetto.dev` URLs as portable artifacts. Generated HTML needs neither a CDN nor browser local-cache state.
+`build_explorer.py` remains a compatibility entrypoint to the same renderer. Without `--analysis`, it runs complete heap analysis and saves JSON plus one HTML (default `analysis/memory.html`). With `--analysis`, it validates file/snapshot identity and reuses the full measurements, writing only the requested HTML. It accepts `--findings` too. Legacy Explorer-only JSON is not a complete measurement input. Do not invoke both entrypoints to produce separate reports.
 
 ## Measurement and findings contracts
 
@@ -42,21 +37,14 @@ Do not use cached `ui.perfetto.dev` URLs as portable artifacts. Generated HTML n
 | `classes`, `composition`, `totals` | Full class/self-byte accounting, often including unreachable; use explicit reachable fields or query for live rankings |
 | `retainers` | Per-object dominator subtree metrics; nested rows overlap |
 | `rules`, `lifecycle_matches`, `candidates` | Tested lifecycle coverage and bounded investigative candidates, not universal leak detection |
+| `leak_detection` | Full reachable Activity census; per-instance direct/versioned structural rule facts; matched objects with exactly one globally shortest valid root path; independent of legacy candidate budgets |
 | `quality`, `accounting`, `capabilities`, `queries` | Data limitations and reproducibility; capabilities may be file-wide |
 | `capture_manifest`, `context_trace` | Optional association metadata requiring verification before causal use |
-| `heap_explorer.json` | Reachable overview, Activity counts, Top 10 and complete exported graph nodes; not a replacement for full class measurements |
 | `memory_findings.json` | Agent conclusions from additional queries; schema in [analysis.md](analysis.md) |
 
 For selected object investigation use `analyze_heap.py --object-id N`; `--top`, `--max-path-nodes`, `--max-path-depth` control effort. A budget-limited path is incomplete. Do not interpret empty rule results as a negative leak test.
 
-Explorer does not embed Agent findings. Deliver its HTML alongside a concise findings Markdown and separate findings JSON. If a detailed candidate report is useful, optionally render:
-
-```bash
-python3 scripts/render_memory.py analysis/memory.json \
-  --findings analysis/memory_findings.json --output analysis/memory_diagnostic.html
-```
-
-This optional renderer does not query data or determine causes. Do not replace the default Explorer with its older category-heavy overview.
+The unified HTML retains composition, Activity, types and major retainers; it has no AI cause-analysis chapter. The legacy `--findings` option is accepted for compatibility but does not display findings. Omit the generic retained-object/reference-path chapter; preserve its evidence in measurement JSON. Its memory-leak chapter appears only when `leak_detection.leak_count > 0`; the summary shows only leaking-object count and GC-root counts from the single selected path per object. Per-object detection reasons are collapsed into question-mark controls. There are no confidence/suspicion labels or duplicate leak paths. Full coverage checks remain in JSON.
 
 ## Two heaps
 
