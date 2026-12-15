@@ -1,6 +1,6 @@
 # Scoped investigation queries
 
-Run through the bundled official Trace Processor in a warm session. Read its `SKILL.md` and relevant memory workflow for setup/schema discovery. Substitute `__UPID__`, `__TS__` and `__CLASS__` from the selected dump; these are not SQL bind parameters. Quote class literals safely (inner-class `$` must not expand in the shell). Use `--query-file` or a quoted heredoc. Run each side independently for comparisons; keep SQL and results.
+Run through the bundled official Trace Processor in a warm session. Read its `SKILL.md` and relevant memory workflow for setup/schema discovery. Substitute `__UPID__`, `__TS__` and `__CLASS__` from the selected dump; these are not SQL bind parameters. Quote class literals safely (inner-class `$` must not expand in the shell). Use `--query-file` or a quoted heredoc. Run each side independently for comparisons; keep SQL and results in the task-owned temporary workspace until final HTML validation, then remove them under the cleanup policy in tools.md.
 
 Examples target the bundled runtime. Check `pragma_table_info(...)` before using optional columns; if native bytes or field values are missing, preserve “unavailable” in conclusions instead of treating fallback zero as physical usage. With `perfetto_client.Client`, execute one result-producing SELECT per query call: multiple CSV result sets have separate headers and must not be parsed as one table. INCLUDE statements can precede that SELECT.
 

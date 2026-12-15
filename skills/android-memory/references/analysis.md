@@ -55,6 +55,8 @@ For a companion system trace, verify device/boot/process identity, capture order
 
 ## Findings
 
+Keep findings, executed SQL/results and any investigation Markdown in the task-owned temporary workspace. They support the investigation, not additional attachments. After validating the conclusion and standalone `memory.html`, delete them and all URL-downloaded heap/trace copies per [tools.md](tools.md#temporary-workspace-and-cleanup). Preserve original local/uploaded/captured inputs.
+
 Write findings only after executing relevant queries. Each entry should explain the measured impact, verified owner/lifetime evidence, remaining uncertainty and a specific action or validation. Keep SQL/results and source locations alongside the conclusion.
 
 ```json

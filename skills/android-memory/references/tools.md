@@ -2,34 +2,57 @@
 
 Commands are relative to this skill directory. Python 3.7+ standard library is sufficient. Scripts use the sibling official `perfetto/bin/trace_processor`; `--tp PATH` overrides it. Its first execution may download the native runtime. Use warm sessions for additional SQL and close them when finished.
 
+## Temporary workspace and cleanup
+
+The only persistent user deliverable is `memory.html`. Create a unique task-owned workspace with `tempfile.mkdtemp(prefix="ai-trace-memory-")` or `mktemp -d`, remember its exact path, and use it for all downloaded inputs, intermediate JSON, findings, SQL/results, investigation Markdown, preview HTML and screenshots. Never use a shared directory as the cleanup target.
+
+For shell examples below, `ai_trace_work` is that unique directory. Keep it alive across query/investigation calls; do not remove it until analysis, final rendering and validation finish. Direct final HTML to the requested output directory, outside the workspace. Existing low-level scripts still write JSON/preview HTML by design; invoke them with temporary paths rather than changing their measurement contracts.
+
+```bash
+ai_trace_work="$(mktemp -d "${TMPDIR:-/tmp}/ai-trace-memory.XXXXXX")"
+```
+
+After investigation, render just the deliverable:
+
+```bash
+python3 scripts/render_memory.py "$ai_trace_work/memory.json" \
+  --output /path/to/output/memory.html
+```
+
+Check that the output exists, opens offline, has the expected measurements/leak paths and preserves material data/coverage limitations without relying on deleted files. Finish required base-Perfetto investigation notes inside the temporary directory. Then close this task's query sessions and preview resources and delete precisely the owned workspace (for example `shutil.rmtree(task_work)` with the exact path returned by `mkdtemp`). Attach/link only `memory.html`.
+
+Delete trace/heap copies downloaded from URLs for this run along with their archives/unpacked copies after the final conclusion and HTML are validated. Never keep a second permanent downloaded copy. Preserve pre-existing local inputs, uploaded originals, device capture originals/manifests and explicit user-requested retained outputs. On failure, clean known disposable intermediates safely; any recovery exception must be stated. Do not delete prior analysis folders or original inputs merely because they resemble temporary names.
+
 ## One heap
 
 ```bash
 # Enumerate dumps; choose exactly one process instance and timestamp.
 python3 scripts/analyze_heap.py /path/to/heap.pftrace --list
 python3 scripts/analyze_heap.py /path/to/heap.pftrace \
-  --upid 2 --snapshot-ts 123456 --output analysis/memory.json
+  --upid 2 --snapshot-ts 123456 --output "$ai_trace_work/memory.json"
 # Snapshot directories resolve heap.pftrace and read manifest/context metadata.
 python3 scripts/analyze_heap.py /path/to/snapshot-directory \
-  --package com.example.app --output analysis/memory.json
+  --package com.example.app --output "$ai_trace_work/memory.json"
 ```
 
 `--package` matches one exact process name, not colon-suffixed subprocesses. HPROF may have no process name; use UPID/time. Read JSON `status`: `no_heap_graph` or `selection_required` is not success even if a file was written. Ambiguous inputs require a choice, not merging or silently picking the largest dump.
 
-The analyzer writes complete measurement JSON and exactly one same-basename offline Chinese HTML titled **内存组成与泄漏分析**. This is the default and only single-heap report; do not generate an additional Explorer or diagnostic report.
+In the temporary workspace, the analyzer writes complete measurement JSON and one same-basename preview HTML titled **内存组成与泄漏分析**. Re-render the final deliverable outside that workspace as `memory.html`; delete the preview and JSON on completion. Do not deliver an additional Explorer or diagnostic report.
 
 It combines the original composition/retainer report with Activity counts, a reachable Java + associated-native Top 10 and the automatic leak chapter. Separate reachable/unreachable accounting from full-object composition. Keep full-class details expandable; retained subtrees can overlap and must not be added. The generic object/reference explorer remains removed.
 
-Re-render measurements without reloading the heap (Agent findings stay in separate JSON/Markdown and are not displayed in this HTML):
+Re-render measurements without reloading the heap (Agent findings remain temporary JSON/Markdown and are not displayed in this HTML):
 
 ```bash
-python3 scripts/render_memory.py analysis/memory.json \
-  --output analysis/memory.html
+python3 scripts/render_memory.py "$ai_trace_work/memory.json" \
+  --output /path/to/output/memory.html
 ```
 
 `build_explorer.py` remains a compatibility entrypoint to the same renderer. Without `--analysis`, it runs complete heap analysis and saves JSON plus one HTML (default `analysis/memory.html`). With `--analysis`, it validates file/snapshot identity and reuses the full measurements, writing only the requested HTML. It accepts `--findings` too. Legacy Explorer-only JSON is not a complete measurement input. Do not invoke both entrypoints to produce separate reports.
 
-## Measurement and findings contracts
+## Working measurement and findings contracts
+
+These JSON artifacts are complete while analysis is running, then deleted under the cleanup policy above; they are not extra user deliverables.
 
 | Artifact/field | Meaning |
 | --- | --- |

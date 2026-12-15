@@ -13,7 +13,7 @@ python3 skills/android-memory/scripts/analyze_heap.py /path/to/heap.pftrace --ou
 python3 skills/android-memory/scripts/analyze_heap.py /path/to/heap.pftrace --list
 ```
 
-单堆默认只输出一份“内存组成与泄漏分析”HTML，包含组成、Activity、可达 Top 10、主要保留对象和泄漏路径；不展示泛化引用分支或 AI 原因章节。完整测量和 Agent 调查分别保留为 JSON/Markdown。
+单堆默认只输出一份“内存组成与泄漏分析”HTML，包含组成、Activity、可达 Top 10、主要保留对象和泄漏路径；不展示泛化引用分支或 AI 原因章节。分析期间的完整测量、Agent 调查、SQL 和截图放入本次专属临时目录；结论及报告验证后删除，包括本次通过 URL 下载的 trace/heap 副本。默认仅交付 `memory.html`，本机已有原始文件、上传附件与采集原件保留。
 
 自动检测覆盖可达 Activity：优先读取 `mDestroyed`；字段不可用时，仅 SDK 35 启用 AOSP Android 15 组合销毁清理规则。命中规则后必须存在有效强引用根路径，才计入规则定义的泄漏。HTML 每个对象只显示一条最短路径，判定依据收于问号；未完成的判定保留在 JSON。结构规则是源码推断，可能受 OEM 修改影响；单快照不能测得持续未释放时长，也不是 Shark 全量生命周期规则覆盖。
 
@@ -40,6 +40,8 @@ python3 skills/android-memory/scripts/capture_heap.py --package com.example.app 
 ```
 
 `--heap-graph` 输出一个目录，包含 `trace.pftrace`、`heap.pftrace`、`manifest.json`；两份数据不合并，时间不同。记录前后 PID/start ticks/设备/boot ID 并验证图完整性；Heap 失败保留成功的 trace 和错误信息。当前 Android 实机采集需在目标设备上进一步验证，不因非空文件即报告成功。heapprofd 长时 ring 可能覆盖历史增量与基线，native 数值需单独核实覆盖完整性。
+
+`0.2.1` 更新内存 Skill 的产物清理策略：默认仅交付 `memory.html`，验证完成后清理本次临时文件及通过 URL 下载的 trace/heap 副本，保留原始本地与采集文件。
 
 ## 安装到 Codex
 
@@ -98,7 +100,7 @@ npx @sireai/ai-trace@latest update        # 用最新 npm 包更新受管理的 
 npx @sireai/ai-trace@latest uninstall     # 只移除受管理且未修改的 skills
 npx @sireai/ai-trace@latest check --runtime # 可选：验证分析运行时，可能联网下载
 # 固定版本
-npx @sireai/ai-trace@0.2.0 install
+npx @sireai/ai-trace@0.2.1 install
 # 自定义目录
 npx @sireai/ai-trace@latest install --dest /path/to/skills
 ```
@@ -135,9 +137,9 @@ python3 install.py --uninstall    # 仅移除本安装器管理且未被修改�
 首次导入固定版本：
 
 ```bash
-multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.0/skills/perfetto
-multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.0/skills/android-startup
-multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.0/skills/android-memory
+multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.1/skills/perfetto
+multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.1/skills/android-startup
+multica skill import --url https://github.com/SireAI/ai-trace/tree/v0.2.1/skills/android-memory
 multica skill list
 ```
 
@@ -150,7 +152,7 @@ GitHub 仓库：[SireAI/ai-trace](https://github.com/SireAI/ai-trace)。参考�
 从 GitHub 安装固定版本：
 
 ```bash
-git clone --branch v0.2.0 https://github.com/SireAI/ai-trace.git
+git clone --branch v0.2.1 https://github.com/SireAI/ai-trace.git
 cd ai-trace
 python3 install.py
 python3 install.py --check
@@ -158,14 +160,14 @@ python3 install.py --check
 
 也可直接对 Codex 说：
 
-> 使用 skill-installer，从 SireAI/ai-trace 安装 skills/perfetto、skills/android-startup 和 skills/android-memory，指定 ref v0.2.0。若同名 skill 已存在，保留并报告。
+> 使用 skill-installer，从 SireAI/ai-trace 安装 skills/perfetto、skills/android-startup 和 skills/android-memory，指定 ref v0.2.1。若同名 skill 已存在，保留并报告。
 
 官方安装器不会执行本项目 install.py，目录已存在时会拒绝覆盖；本项目安装器只更新由其管理的安装。建议固定 release tag；使用 main 会获取开发中的内容。
 
 仓库提供 `.codex-plugin/plugin.json` 和 `.agents/plugins/marketplace.json`，结构参考 Google 官方 Perfetto 插件。支持 Plugin 的 Codex 版本可添加 marketplace，再从插件列表安装 AI Trace：
 
 ```bash
-codex plugin marketplace add SireAI/ai-trace --ref v0.2.0
+codex plugin marketplace add SireAI/ai-trace --ref v0.2.1
 ```
 
 标准 skills 目录是核心交付格式，Python 安装器不依赖 Plugin 支持。避免同时通过两种方式安装同一套 skills。Plugin 元数据已做结构检查，桌面端实际安装须在发布后验证。
@@ -180,7 +182,7 @@ npm test
 npm pack --dry-run
 ```
 
-输出 `dist/ai-trace-0.2.0.zip` 和 SHA-256 文件。发布包按白名单收集源码、skills、许可和元数据，不包含 snapshots、analysis、trace 或本机缓存。包内安装器可独立运行。版本来自 VERSION，须与 Plugin 版本一致。
+输出 `dist/ai-trace-0.2.1.zip` 和 SHA-256 文件。发布包按白名单收集源码、skills、许可和元数据，不包含 snapshots、analysis、trace 或本机缓存。包内安装器可独立运行。版本来自 VERSION，须与 Plugin 版本一致。
 
 Google 官方 skill 来自 v59.1 release，原始文件保持不变，额外附上 Apache-2.0 LICENSE；版本、上游链接、归档与文件校验值见 upstream-lock.json。项目自有代码为 MIT；第三方声明见 THIRD_PARTY_NOTICES。
 
@@ -192,7 +194,7 @@ Google 官方 skill 来自 v59.1 release，原始文件保持不变，额外附�
 npm test
 npm pack --pack-destination dist
 npm login --registry=https://registry.npmjs.org/
-npm publish ./dist/sireai-ai-trace-0.2.0.tgz --access public --registry=https://registry.npmjs.org/
+npm publish ./dist/sireai-ai-trace-0.2.1.tgz --access public --registry=https://registry.npmjs.org/
 ```
 
 发布账号须拥有 `@sireai` scope 的发布权限；如 npm 要求双因素认证，在本地交互完成。新包可能先显示暂存占位版本；发布后应确认版本、latest 标签及实际 npx 安装均正常。

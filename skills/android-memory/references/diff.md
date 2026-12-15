@@ -4,11 +4,13 @@ Compare Perfetto Heap Graphs, AI Trace bundle directories, or HPROFs explicitly 
 
 ## Measure
 
+Use the task-owned temporary workspace and cleanup policy in [tools.md](tools.md#temporary-workspace-and-cleanup). Download both URL inputs there; never retain downloaded payloads after successful completion. Local originals remain untouched.
+
 ```bash
 python3 scripts/diff_heap.py before/heap.pftrace after/heap.pftrace \
   --before-label v1.0 --after-label v1.1 \
   --scenario "同设备；进入首页后静置30秒" \
-  --output analysis/memory_diff.json
+  --output "$ai_trace_work/memory_diff.json" --html "$ai_trace_work/preview.html"
 ```
 
 Choose each snapshot using `--before-upid/--before-ts` and `--after-upid/--after-ts`; exact process selectors are `--before-package/--after-package`. HPROF often lacks a process name. No zero/multiple matches, cross-file object-ID matching or merging of dumps.
@@ -39,14 +41,16 @@ Samples use official strong-reference BFS and actual reference fields. A depth-l
 
 ## Deliver
 
+Only `/path/to/output/memory.html` is a persistent deliverable. The JSON, findings, SQL/results and Markdown below are working artifacts in `$ai_trace_work`; do not attach them. Finish both-side investigation and validate the standalone report, then close sessions and delete that entire owned workspace, including both downloaded heap copies.
+
 - `memory_diff.json`: both complete class measurements, reachable/unreachable deltas, Activity counts, quality, accounting, SQL logs and representative paths.
 - `memory_diff_findings.json`: Agent conclusions after investigation, with `findings[]` entries: `title`, `status` (`supported`, `hypothesis`, `unresolved`), `explanation`, `recommendation`, `types`, `before_evidence`, `after_evidence`, `comparability_basis`. Evidence includes executed SQL/results or source locations. Preserve measurements unchanged.
 - Chinese standalone HTML: before/after/delta/percent, gross growth/reduction/net, searchable type ranks with shared scale and contribution shares, Activity counts and Agent findings. No standalone holder-path section or JSON download control.
 - Reproducible Chinese Markdown for a full investigation: dominant causes, supporting numbers/queries, caveats and useful validation. If only measuring/previewing, say so rather than inventing causes.
 
 ```bash
-python3 scripts/render_heap_diff.py analysis/memory_diff.json \
-  --findings analysis/memory_diff_findings.json --output analysis/memory_diff.html
+python3 scripts/render_heap_diff.py "$ai_trace_work/memory_diff.json" \
+  --findings "$ai_trace_work/memory_diff_findings.json" --output /path/to/output/memory.html
 ```
 
 Default HTML filtering hides absolute changes below 1 KiB (or five instances in count mode); users can reveal them. All totals, contribution denominators and JSON use complete data. Search narrows the displayed population and its contribution denominator. HTML filtering is not an analysis significance threshold: a small lifecycle violation may still matter.
