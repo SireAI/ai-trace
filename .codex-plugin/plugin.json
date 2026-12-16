@@ -1,6 +1,6 @@
 {
   "name": "ai-trace",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Android startup and heap memory analysis, trace comparisons and offline Chinese HTML reports.",
   "author": {
     "name": "SireAI"
