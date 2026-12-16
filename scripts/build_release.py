@@ -23,7 +23,7 @@ def build(output=None):
     allowed.append('package.json')
     for base in ['skills','scripts','tests','bin','src','test']:
         for f in sorted((ROOT/base).rglob('*')):
-            if f.is_file() and '__pycache__' not in f.parts and f.suffix!='.pyc':allowed.append(f.relative_to(ROOT).as_posix())
+            if f.is_file() and '__pycache__' not in f.parts and 'reports' not in f.parts and f.suffix not in ('.pyc','.pftrace','.hprof','.zip','.tgz'):allowed.append(f.relative_to(ROOT).as_posix())
     with zipfile.ZipFile(str(output),'w',zipfile.ZIP_DEFLATED) as z:
         for name in sorted(allowed):
             source=ROOT/name

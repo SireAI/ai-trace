@@ -1,6 +1,6 @@
 # Tools and artifacts
 
-Commands are relative to this skill directory. Python 3.7+ standard library is sufficient. Scripts use the sibling official `perfetto/bin/trace_processor`; `--tp PATH` overrides it. Its first execution may download the native runtime. Use warm sessions for additional SQL and close them when finished.
+Commands are relative to this skill directory. Composition uses Python 3.7+ standard library. HPROF leakage additionally requires JDK 11+ and pinned official Shark dependencies; see [shark.md](shark.md). Scripts use the sibling official `perfetto/bin/trace_processor`; `--tp PATH` overrides it. Its first execution may download the native runtime. Use warm sessions for additional SQL and close them when finished.
 
 ## Temporary workspace and cleanup
 
@@ -59,15 +59,14 @@ These JSON artifacts are complete while analysis is running, then deleted under 
 | `memory.json:snapshot`, `snapshots` | Selected identity and available dumps |
 | `classes`, `composition`, `totals` | Full class/self-byte accounting, often including unreachable; use explicit reachable fields or query for live rankings |
 | `retainers` | Per-object dominator subtree metrics; nested rows overlap |
-| `rules`, `lifecycle_matches`, `candidates` | Tested lifecycle coverage and bounded investigative candidates, not universal leak detection |
-| `leak_detection` | Full reachable Activity census; per-instance direct/versioned structural rule facts; matched objects with exactly one globally shortest valid root path; independent of legacy candidate budgets |
+| `leak_detection` | Format-specific backend output: official Shark on HPROF, adapted lifecycle/priority path results on ART Heap Graph; preserve engine/version/coverage/limitations |
 | `quality`, `accounting`, `capabilities`, `queries` | Data limitations and reproducibility; capabilities may be file-wide |
 | `capture_manifest`, `context_trace` | Optional association metadata requiring verification before causal use |
 | `memory_findings.json` | Agent conclusions from additional queries; schema in [analysis.md](analysis.md) |
 
-For selected object investigation use `analyze_heap.py --object-id N`; `--top`, `--max-path-nodes`, `--max-path-depth` control effort. A budget-limited path is incomplete. Do not interpret empty rule results as a negative leak test.
+`--top` controls composition/retainer display only; it never limits official Shark or the graph Activity census. Legacy path-budget/object-id options remain accepted for command compatibility but do not select or truncate official leak paths.
 
-The unified HTML retains composition, Activity, types and major retainers; it has no AI cause-analysis chapter. The legacy `--findings` option is accepted for compatibility but does not display findings. Omit the generic retained-object/reference-path chapter; preserve its evidence in measurement JSON. Its memory-leak chapter appears only when `leak_detection.leak_count > 0`; the summary shows only leaking-object count and GC-root counts from the single selected path per object. Per-object detection reasons are collapsed into question-mark controls. There are no confidence/suspicion labels or duplicate leak paths. Full coverage checks remain in JSON.
+The unified HTML retains composition, Activity, types and major retainers; no AI cause-analysis chapter. The leak chapter displays official Shark traces for HPROF and recorded-field priority paths for Heap Graph. The graph adapter retains supported rule facts and unassessed counts; do not claim full Shark coverage. If the selected backend cannot run, disclose the limitation instead of claiming zero leaks. Re-rendering historical custom verdict JSON does not display old custom paths; reanalyze the original file with its format-specific backend.
 
 ## Two heaps
 

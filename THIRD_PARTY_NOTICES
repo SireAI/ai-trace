@@ -8,3 +8,11 @@ The official wrapper contains Android Open Source Project copyright notices
 and platform-specific Trace Processor v59.1 download URLs and checksums.
 Native binaries are not included; the wrapper downloads them on first use.
 AI Trace is an independent project and is not endorsed by Google.
+
+Shark 2.14 runtime integration
+------------------------------
+Official LeakCanary/Shark by Square: https://github.com/square/leakcanary/tree/v2.14
+Apache License 2.0. Runtime JARs are fetched from Maven Central, not vendored.
+The local Java adapter calls official Android CLI defaults without porting path algorithms.
+Pinned runtime coordinates and SHA-256 values: skills/android-memory/scripts/shark/dependencies.json.
+Runtime dependencies include Kotlin stdlib (Apache-2.0), Okio (Apache-2.0), and JetBrains annotations (Apache-2.0).

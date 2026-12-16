@@ -1,46 +1,77 @@
-"""Shared Shark-style, single-shortest-path leak chapter; all trace text escaped."""
+"""Render official Shark LeakTrace text unchanged; escape HTML only."""
 from collections import Counter
 from html import escape
 
 
-def trace_text(leak):
-    path = leak['path']
-    lines = ['┬───', '│ GC Root: '+path['root_type'], '│']
-    for e in path['edges']:
-        name = e['owner_class']
-        label = name[16:-1]+' class' if name.startswith('java.lang.Class<') and name.endswith('>') else name+' instance'
-        lines += ['├─ '+label, '│    ↓ '+e['field_name'], '│']
-    lines += ['╰→ '+leak['class_name']+' instance', '     对象 #'+str(leak['object_id'])]
-    return '\n'.join(lines)
+def retained_summary(values, shark=False):
+    """Keep unavailable distinct from zero; never aggregate nested retainers."""
+    def fmt(value):
+        if value is None:
+            return '未记录'
+        n = int(value)
+        return ('%.2f MiB' % (n / 1048576) if abs(n) >= 1048576 else
+                '%.2f KiB' % (n / 1024) if abs(n) >= 1024 else '%d B' % n) + ' (%d B)' % n
+    if shark:
+        return '<p class="leak-memory">Shark retained：%s；对象数：%s</p>' % (
+            fmt(values.get('retained_heap_bytes')), escape(str(values.get('retained_object_count') if values.get('retained_object_count') is not None else '未记录')))
+    java, native = values.get('retained_java_bytes'), values.get('retained_native_bytes')
+    total = int(java) + int(native) if java is not None and native is not None else None
+    return '<p class="leak-memory">目标对象 retained：Java %s · 关联 native %s · 合计 %s</p>' % (fmt(java), fmt(native), fmt(total))
+
+
+def graph_chapter(detection):
+    """Graph-specific verdicts, actual ART reference edges and one selected path."""
+    esc=lambda value:escape(str(value))
+    leaks=detection.get('leaks',[])
+    if not leaks:
+        if not detection.get('complete'):
+            return '<p class="note">Heap Graph 泄漏判定未覆盖全部研究对象；尚未判定不等于无泄漏。</p>'
+        return ''
+    roots=Counter(leak['path']['root_type'] for leak in leaks)
+    body=['<section id="memory-leaks" data-engine="perfetto_heap_graph"><h2>内存泄漏</h2>',
+          '<div class="leak-metrics"><span>泄漏对象 <b>%d</b> 个</span>%s</div>' %
+          (len(leaks),''.join('<span>%s <b>%d</b> 个</span>'%(esc(root),n) for root,n in sorted(roots.items())))]
+    for leak in leaks:
+        path=leak['path']
+        lines=['┬───','│ GC Root: '+path['root_type'],'│']
+        for edge in path['edges']:
+            lines+=['├─ '+edge['owner_class'],'│    ↓ '+edge['field_name'],'│']
+        lines+=['╰→ '+leak['class_name']+' instance','     对象 #'+str(leak['object_id'])]
+        reason=('已记录 Activity.mDestroyed=true' if leak['rule']=='activity_mDestroyed' else
+                'AOSP SDK29–36 组合清理规则命中：已初始化、注册表中无此对象，相关字段显式为空；OEM 差异和持续滞留时长未验证。')
+        body.append('<h3>%s</h3><article class="leak-object"><details class="leak-proof"><summary aria-label="查看判定依据">?</summary><div class="leak-proof-text">%s</div></details><pre class="leak-trace">%s</pre></article>'%
+                    (esc(leak['class_name']),esc(reason),esc('\n'.join(lines))))
+        body.append(retained_summary(leak.get('object', {})))
+    if not detection.get('complete'):
+        body.append('<p class="note">另有 %d 个研究对象未完成判定。</p>' % detection.get('unassessed_count',0))
+    body.append('</section>')
+    return ''.join(body)
 
 
 def chapter(detection):
-    if not detection or not detection.get('leak_count'):
+    if not detection:
         return ''
     esc = lambda v: escape(str(v))
-    count = detection['leak_count']
-    counts = Counter(l['class_name'] for l in detection['leaks'])
-    root_counts = Counter(l['path']['root_type'] for l in detection['leaks'])
+    if detection.get('engine') == 'perfetto_heap_graph':
+        return graph_chapter(detection)
+    if detection.get('engine') != 'shark':
+        return '<p class="note">旧版自定义泄漏结果未展示；请使用官方 Shark 重新分析 HPROF。</p>'
+    if not detection.get('complete'):
+        message = detection.get('message') or detection.get('error') or 'Shark 分析未完成'
+        return '<p class="note">泄漏检测未完成：%s</p>' % esc(message)
+    if not detection.get('leak_count'):
+        return ''
+    leaks = detection['leaks']
+    roots = Counter(l['path']['root_type'] for l in leaks)
     body = ['<section id="memory-leaks"><h2>内存泄漏</h2>',
             '<div class="leak-metrics"><span>泄漏对象 <b>%d</b> 个</span>%s</div>' %
-            (count, ''.join('<span>%s <b>%d</b> 个</span>' % (esc(root), n)
-                            for root, n in sorted(root_counts.items())))]
-    for name, number in sorted(counts.items()):
-        body.append('<h3>%s · %d 个泄漏对象</h3>' % (esc(name), number))
-        for leak in (l for l in detection['leaks'] if l['class_name'] == name):
-            obj = leak['object']
-            def amount(key):
-                if obj.get(key) is None: return '未提供'
-                n = int(obj[key])
-                if n >= 1048576: return '%.2f MiB' % (n/1048576)
-                if n >= 1024: return '%.2f KiB' % (n/1024)
-                return str(n)+' B'
-            reason = ('Activity.mDestroyed = true' if leak['rule'] == 'activity_mDestroyed' else
-                      'Android 15 销毁清理规则：平台 Fragment 宿主已清空，已退出活动注册表，窗口已脱离')
-            body.append('<article class="leak-object"><div class="leak-memory">保留内存：Java %s ＋ 关联原生 %s '
-                        '<details class="leak-proof"><summary aria-label="查看判定依据">?</summary>'
-                        '<div class="leak-proof-text">判定依据：%s</div></details></div><pre class="leak-trace">%s</pre></article>' %
-                        (amount('retained_java_bytes'), amount('retained_native_bytes'), esc(reason), esc(trace_text(leak))))
+            (len(leaks), ''.join('<span>%s <b>%d</b> 个</span>' % (esc(r), n) for r,n in sorted(roots.items())))]
+    for group in detection.get('application_leaks', []) + detection.get('library_leaks', []):
+        kind = '已知库泄漏' if group['kind'] == 'library' else '应用泄漏'
+        body.append('<h3>%s · %s · %d 个</h3>' % (esc(kind), esc(group['description']), len(group['traces'])))
+        for trace in group['traces']:
+            body.append(retained_summary(trace, shark=True))
+            body.append('<article class="leak-object"><pre class="leak-trace">%s</pre></article>' % esc(trace['text']))
     body.append('</section>')
     return ''.join(body)
 

@@ -175,12 +175,13 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual(data['status'], 'ok', data)
             self.assertEqual(data['accounting']['java_error_bytes'], 0)
             self.assertEqual(data['accounting']['objects_error'], 0)
-            self.assertEqual(data['lifecycle_match_count'], 1, data['rules'])
-            leaks = [c for c in data['candidates'] if c['reason'] == 'destroyed_activity']
-            self.assertEqual(len(leaks), 1)
-            self.assertEqual(leaks[0]['status'], 'suspected_leak')
-            self.assertEqual(leaks[0]['path']['status'], 'found')
-            self.assertTrue(any('leaked' in e['field_name'] for e in leaks[0]['path']['edges']))
+            # This intentionally incomplete HPROF lacks android.os.Build.
+            # Official Shark must fail rather than resurrect the old custom rule.
+            self.assertFalse(data['leak_detection']['complete'])
+            self.assertIsNone(data['leak_detection']['leak_count'])
+            self.assertNotIn('candidates',data)
+            self.assertNotIn('lifecycle_matches',data)
+
 
 
 if __name__ == '__main__': unittest.main()

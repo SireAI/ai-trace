@@ -1,6 +1,6 @@
 {
   "name": "@sireai/ai-trace",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Install Perfetto, Android startup and heap memory analysis skills for Codex.",
   "type": "module",
   "bin": {
@@ -37,7 +37,9 @@
     "VERSION",
     "upstream-lock.json",
     "THIRD_PARTY_NOTICES",
-    "LICENSE"
+    "LICENSE",
+    "skills/**/*.java",
+    "skills/android-memory/scripts/shark/dependencies.json"
   ],
   "scripts": {
     "test": "node --test test/*.test.js",

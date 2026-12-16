@@ -1,70 +1,52 @@
 ---
 name: android-memory
 description: >-
-  Analyze identified Perfetto ART Heap Graphs (android.java_hprof), AI Trace
-  heap snapshot bundles, and HPROFs explicitly assigned to Perfetto/AI Trace.
-  Explain large memory types, Activity instances, retention/leak evidence, and
-  two-heap or version memory differences; capture heaps on request and follow
-  up on this skill's JSON/HTML.
-  Use for those artifacts plus 堆分析, 内存泄漏, Activity数量, 内存对比 or
-  版本内存变化. Plain HPROF without Perfetto intent belongs to an HPROF skill;
-  RSS-only traces and native-only heapprofd profiles use the base perfetto skill.
+  Analyze Perfetto ART Heap Graphs, AI Trace heap bundles, or HPROFs explicitly
+  assigned to Perfetto/AI Trace: memory composition, Activity counts, retention,
+  leaks and two-heap/version differences. Capture heaps on request; continue
+  generated reports. Plain HPROF uses an HPROF specialist; RSS-only/native
+  profiles use base Perfetto.
 ---
 
 # Android Heap Memory
 
-Answer the requested question with **measurements → targeted queries → evidence-backed explanation**. Scripts measure and render; the Agent investigates. Heap data is primary, system trace and source are optional supporting evidence. Keep skill instructions concise and in English; reports and explanations in Chinese.
+Use **measurements → targeted queries → evidence-backed explanation**. Scripts measure/render; the Agent investigates. Reports and explanations are Chinese.
 
-## Select the workflow
+## Route and prepare
 
-Artifact context may come from this request or the ongoing conversation. Explicit invocation selects this skill, but does not establish that the input contains a heap. Verify `heap_graph_object`; a filename/extension alone is insufficient.
+Verify `heap_graph_object`; extensions and explicit invocation do not prove heap data exists. Accept artifacts identified in this or earlier turns.
 
-| Request | Workflow |
+| Goal | Read |
 | --- | --- |
-| One heap: overview, large types, Activity counts | [tools.md](references/tools.md): validate, then generate the unified memory report |
-| Why so much memory? What retains it? Is it leaking? | Above, then [analysis.md](references/analysis.md): investigate relevant objects and owners |
-| Two heaps: what grew/shrank, why versions differ | [diff.md](references/diff.md): measure both sides, then investigate major changes |
-| Capture a heap | [tools.md](references/tools.md#capture): capture only when requested |
+| Single-heap overview, types, Activity counts | [tools.md](references/tools.md): selection, commands, temporary workspace |
+| Retention or leak explanation | Above + [analysis.md](references/analysis.md); [queries.md](references/queries.md) for targeted SQL |
+| Two-heap/version comparison | [diff.md](references/diff.md) |
+| Capture explicitly requested | [tools.md — capture](references/tools.md#capture) |
+| Multica assignment or machine-readable result | [delivery.md](references/delivery.md) |
 
-Use the bundled official `perfetto` skill for warm sessions, schema discovery and graph queries. Preserve the vendored skill. Its triage output is an investigative lead: a large class, JNI root or array does not establish a leak, and generic triage is insufficient for the deeper analysis requested here.
+Use the sibling `perfetto` skill for query sessions/schema discovery. For explicitly assigned HPROF leakage use the bundled official Shark engine; RSS-only/native profiles belong to base Perfetto; startup timing belongs to `android-startup`. Do not run unrelated workflows just because files share a bundle.
 
-Plain HPROF without established Perfetto/AI Trace intent routes to an available HPROF specialist. RSS/Swap counters, native allocation profiles and Java allocation churn route to the base Perfetto workflows; they cannot substitute for a Java retention graph. Startup timing belongs to `android-startup`. Do not run both specialists merely because a bundle includes both files.
+## Measurement invariants
 
-## Establish valid measurements
+- Select one `(upid, graph_sample_ts)` per side; keep process restarts/subprocesses separate. HPROF may lack process names.
+- Check parser errors/data loss, graph completeness and accounting. Unresolved Perfetto integrity errors limit composition conclusions; official Shark independently validates the original HPROF and owns leak verdicts; no reported errors alone does not prove completeness.
+- Rank live memory using **reachable** objects; report unreachable separately. `classes.java_bytes` includes both. Sum Java self and recorded associated native bytes separately; neither represents RSS/PSS, all native or GPU memory. Missing native data is unknown.
+- Retained subtrees overlap: never add nested retained sizes or use them as additive composition. Shortest-path branch aggregates are not dominator retention; dominator parents are not necessarily actual reference edges.
+- Verify selected objects actually have primitive values before reading lifecycle flags. Missing values or empty rule results do not establish healthy lifecycles or absence of leaks.
 
-- Select exactly one `(upid, graph_sample_ts)` per side. Package names are parameters, never fixed; process restarts and secondary processes are separate. HPROF may have no process name.
-- Inspect parser `error`/`data_loss`, graph completeness and accounting. No reported errors is not proof of completeness. The analyzer checks both heap/hprof stats and all positive parser errors. Unresolved errors keep conclusions partial and disable automatic leak verdicts.
-- Use **reachable objects** for live-heap rankings and comparisons; show unreachable separately. The analyzer's `classes.java_bytes` includes both, so do not reuse it as a reachable Top 10.
-- Class composition sums each object's Java self bytes once, plus separately recorded associated native bytes. Neither is full RSS/PSS/native/GPU memory. Missing native data is unavailable, not zero physical usage.
-- Dominated/retained bytes include descendants. Nested subtrees overlap; never sum per-instance retained sizes or use them for an additive composition chart. Explorer branch totals are shortest-path aggregates, not dominator retention.
-- Detect actual field-value availability. Perfetto ART Heap Graph generally records reference edges, not primitive values such as `mDestroyed`; some parsed HPROFs expose them. A table/column existing does not mean the selected objects have values. Empty checks do not certify no leaks.
+## Investigate
 
-## Investigate the important question
+Match depth to the request. For a full analysis, investigate the largest independent 1–3 issues using size/count distributions, strong incoming references, payload owners and lifecycle evidence across the relevant population. A large array, Bitmap, cache or JNI root is a lead, not a cause.
 
-For a full analysis, identify the largest independent 1–3 issues: dominant reachable memory, unexpected Activity retention, or major increases/decreases. For a narrowly requested count/preview, answer that question without inventing an exhaustive leak investigation.
+Distinguish **measurement**, **verified holder**, and **lifecycle/cause judgment**. Explain what occupies the bytes, who retains it and why release is expected. If evidence is missing, name the missing fact and the specific next query, source check or controlled capture. Do not require APK changes or instrumentation by default.
 
-Actively query object size/count distributions, strong incoming references, owners and lifecycle evidence. Use [analysis.md](references/analysis.md) and scoped examples in [queries.md](references/queries.md). Explain what accounts for the bytes, what keeps the relevant population alive, and what evidence supports expected release. Do not stop at “Bitmap is large”, “JNI holds it”, or one sampled path. Cleanup nodes, caches and arrays require owner-specific interpretation.
+Route by actual input: **HPROF → official Shark 2.14 Android CLI defaults** ([contract](references/shark.md)); **Perfetto Heap Graph → adapted graph detector** ([contract](references/heap-graph.md)). The graph backend checks recorded lifecycle evidence/versioned explicit-null cleanup rules and uses Shark-inspired two-queue priority traversal. Its coverage is limited to supported graph evidence, not equivalent to Shark. Missing data is unassessed, never a fabricated flag or AI verdict. Preserve backend/version and limitations in JSON.
 
-Separate **measured change**, **verified holder**, and **cause/lifecycle judgment**. A supported count does not make a leak hypothesis supported. If evidence is missing, state the exact unresolved question and the next useful query, source check or controlled capture. Do not introduce app-side instrumentation or require APK changes by default.
+## Deliver and finish
 
-## Deliver
-
-- Keep complete measurements, findings and executed SQL/results during analysis in a unique task-owned temporary directory. Never edit measurements to fit an explanation. These are working files, not deliverables.
-- Single heap: deliver exactly one Chinese HTML titled **内存组成与泄漏分析**, rendered by `render_memory.py` from complete `analyze_heap.py` JSON. Preserve composition charts, reachable/unreachable totals, Activity counts, reachable memory Top 10, all-class details, major retainers, detected leak traces. Do not render an AI cause-analysis chapter; keep Agent findings in separate JSON/Markdown. Omit the generic retained-object/reference-path chapter; keep those details in JSON for investigation. Do not additionally generate an Explorer/diagnostic HTML; `build_explorer.py` is only a compatibility entrypoint to this same renderer.
-- The analyzer automatically checks every reachable Activity independently of `--top`: direct `mDestroyed` values, or the version-gated Android 15 cleanup rule. The latter requires an initialized platform FragmentManager, cleared host/container, removed Activity registry membership and detached/cleared window references. It is source-based lifecycle inference, not a direct field read. See `leak_detection.checks` for per-object evidence and unassessed coverage. This is Activity-specific detection, not Shark's full inspector set.
-- Diff: use the Chinese diff HTML with before/after values, gross increases/decreases, net change, searchable type ranks, Activity changes and Agent findings. No standalone holder-path section; paths remain investigation data in JSON.
-- For rule-identified leak results, use Shark-style LeakTrace presentation: checked/leaking object counts and one shortest valid GC-root path per leaking object, without confidence scores or suspicion labels. Collapse per-object detection reasons into a small question-mark control; omit the generic object/reference explorer chapter. Read [analysis.md](references/analysis.md#leak-path-presentation) for path selection and coverage rules; this presentation contract does not turn unresolved lifecycle candidates into detected leaks.
-- HTML is standalone/offline, with no JSON download control. Keep labels plain, avoid repeated section explanations and generic advice. Display filtering never changes totals or raw JSON.
-- Deliver only one persistent artifact: **`memory.html`**, including for a heap comparison unless the user explicitly requests a different filename. Link/attach only that HTML; do not attach JSON, Markdown, SQL, logs, screenshots or temporary paths. A short chat conclusion may accompany it. A data-only preview is not a completed cause analysis.
-
-## Temporary files and completion
-
-Read [tools.md](references/tools.md#temporary-workspace-and-cleanup) before running scripts. Put intermediate JSON, findings, SQL/results, screenshots, downloaded working copies and any base-Perfetto investigation Markdown inside one unique temporary workspace. Direct the final standalone HTML outside that workspace. If a collector auto-generates a preview HTML, keep that preview inside the workspace too.
-
-Finish all investigation and verify the final HTML's contents, counts, paths, quality/coverage indications and offline independence before cleanup. Keep sufficient evidence and rule explanations in the report itself (collapsed controls are suitable); do not add an AI-analysis chapter to the single-heap report. After successful validation, close task-owned Trace Processor/browser/server resources and delete the entire task-owned temporary workspace. Do not leave working JSON or duplicate HTML beside `memory.html`.
-
-Download URL-provided traces/heaps into that task-owned temporary workspace; after the conclusion and final HTML are validated, delete these downloaded copies too, including large `.pftrace`/`.ptrace`, `.hprof`, archives and unpacked working copies. Record download provenance while investigating, but do not retain the payload after successful delivery or replace it with another persistent copy.
-
-Never delete pre-existing local input heaps/traces, original uploaded attachments, capture bundles/manifests, user-requested outputs, pre-existing reports or shared caches. Cleanup permission covers only copies downloaded/created for this analysis, not the remote source. Do not recursively clean a shared analysis directory. On failure/interruption, remove only known disposable task-owned intermediates; do not present an unvalidated report as complete. If temporary state must remain for recovery, disclose that briefly without attaching it. Explicit user requests to retain evidence override this default.
-
-Capture is separate from analysis. A bundle records trace first, heap later; verify identity and ordering before joint attribution. `heapprofd` is an optional continuous native profiler, default off, not a Java Heap Graph switch.
+- Default deliverable: one standalone/offline **`memory.html`**. Single heap uses `render_memory.py` with the title **内存组成与泄漏分析**; diff uses the diff renderer. Do not generate duplicate Explorer/diagnostic reports (`build_explorer.py` is a compatibility entrypoint).
+- Preserve composition, reachable/unreachable totals, Activity counts, reachable Top 10, class details and major retainers. Single-heap HTML omits an AI cause-analysis chapter and generic reference explorer. For detected leaks, use [LeakTrace presentation](references/analysis.md#leak-path-presentation): preserve official Shark text/groups for HPROF; graph results display actual fields/object IDs from the selected priority path and the graph rule basis. Do not promote unresolved candidates to detected leaks.
+- Display the target object’s retained size beside every leak/retention path: Heap Graph Java, associated native and total; Shark retained bytes/count. Missing values remain unavailable; overlapping subtrees are not additive.
+- Give a concise conclusion with limitations. Multica/structured mode adds `result.json` per [delivery.md](references/delivery.md); otherwise attach only HTML. Extra evidence is delivered only on explicit request.
+- Keep unmodified measurements, findings, SQL/results and downloaded inputs in a unique task-owned temporary workspace. Validate final report contents, coverage and offline operation; verify remote delivery when applicable; then close owned sessions and remove temporary copies. Preserve original inputs, capture bundles, shared caches, pre-existing reports and explicitly requested outputs. See [cleanup rules](references/tools.md#temporary-workspace-and-cleanup).
+- On failure, report the incomplete state, retain validated final outputs needed for recovery, and disclose any temporary state retained. Never present unvalidated output as complete.
